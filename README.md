@@ -84,7 +84,3 @@ PYTHONPATH=src streamlit run app.py
 
 - Jolliffe, I. T., & Cadima, J. (2016). *Principal component analysis: a review and recent developments*. Philosophical Transactions of the Royal Society A, 374(2065). https://doi.org/10.1098/rsta.2015.0202
 - scikit-learn documentation: [RandomForestRegressor](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestRegressor.html), [StandardScaler](https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.StandardScaler.html), and [cosine similarity](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.pairwise.cosine_similarity.html).
-
-## Development tools and AI assistance
-
-AI assistance was used for code organization, tests, documentation, and interface wording. Project direction, review, and interpretation remain the project owner's responsibility.
