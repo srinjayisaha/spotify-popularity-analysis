@@ -2,7 +2,7 @@
 
 An interactive Streamlit portfolio project that explores Spotify audio features, produces content-based recommendations, visualizes principal components, and demonstrates a Random Forest popularity-regression workflow.
 
-> **Live application:** add the Streamlit Community Cloud URL after deployment.
+> **Live application:** to be added after deployment. The [GitHub repository](https://github.com/srinjayisaha/spotify-popularity-analysis) is currently private.
 
 ## Motivation
 
@@ -69,7 +69,7 @@ PYTHONPATH=src streamlit run app.py
 2. Run `python scripts/prepare_demo_assets.py` locally and verify that `data/demo_tracks.csv`, `models/popularity_rf.joblib`, and `models/model_metrics.json` are small enough for GitHub.
 3. Commit the source, generated demo assets, tests, and `requirements.txt`.
 4. In Streamlit Community Cloud, select the repository, branch, and `app.py` as the entry point. No secrets are required.
-5. Copy the resulting public URL into this README and `GITHUB_URL` in `app.py`; take actual screenshots only after the app is live.
+5. Copy the resulting public URL into this README; take actual screenshots after the app is live.
 
 ## Limitations and future work
 

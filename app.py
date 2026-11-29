@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import joblib
@@ -10,12 +11,14 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "src"))
+
 from spotify_audio_lab.core import PREDICTION_FEATURES, RECOMMENDATION_FEATURES, manual_pca, prepare_tracks, recommend_tracks, standardize_features
 
-ROOT = Path(__file__).resolve().parent
 DATA_PATH, MODEL_PATH = ROOT / "data" / "demo_tracks.csv", ROOT / "models" / "popularity_rf.joblib"
 METRICS_PATH = ROOT / "models" / "model_metrics.json"
-GITHUB_URL = "https://github.com/REPLACE-WITH-YOUR-USERNAME/spotify-popularity-analysis"
+GITHUB_URL = "https://github.com/srinjayisaha/spotify-popularity-analysis"
 st.set_page_config(page_title="Spotify Audio Lab", page_icon=":material/graphic_eq:", layout="wide")
 
 
@@ -127,7 +130,7 @@ with about:
     st.subheader("Scope and limitations")
     st.markdown("- The demo is a reproducible sample, not the complete Spotify catalog.\n- Popularity labels are observational and can change.\n- A Random Forest models associations, not causation.\n- Content-based recommendations omit social and contextual listening signals.")
     st.subheader("Repository")
-    st.markdown(f"Before publishing, replace the placeholder with your repository: [{GITHUB_URL}]({GITHUB_URL})")
+    st.markdown(f"[View the GitHub repository]({GITHUB_URL}) (currently private).")
     st.subheader("References and data notes")
     st.markdown("- Spotify Web API [audio-feature documentation](https://developer.spotify.com/documentation/web-api/reference/get-audio-features).\n- scikit-learn [RandomForestRegressor](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestRegressor.html), [StandardScaler](https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.StandardScaler.html), and [cosine similarity](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.pairwise.cosine_similarity.html).\n- Jolliffe & Cadima (2016), [Principal component analysis: a review](https://doi.org/10.1098/rsta.2015.0202).\n\nThe demo is derived reproducibly from the Spotify Tracks Dataset (Kaggle, Mauro Di Pietro). Spotify popularity is a platform-specific score, not a measure of artistic quality.")
     st.subheader("AI-assisted development")
