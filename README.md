@@ -11,7 +11,7 @@ The project asks two questions: which tracks have similar audio features, and ho
 ## Core features
 
 - Explore mean audio characteristics by release year and popularity threshold.
-- Recommend tracks using cosine similarity of six standardized audio features, with a user-controlled popularity trade-off.
+- Search the demo catalog and recommend tracks using cosine similarity of six standardized audio features, with popularity weighting, filters, track links, and side-by-side audio comparisons.
 - Estimate the source dataset's popularity score from ten audio features with a reproducible Random Forest workflow.
 - Explain standardization, cosine similarity, covariance, eigenvectors, and PCA alongside the live calculations.
 

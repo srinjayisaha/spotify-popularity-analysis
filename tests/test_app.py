@@ -11,3 +11,6 @@ def test_app_renders_without_exception() -> None:
     app.text_input[0].set_value("no-such-track-xyz-123").run(timeout=30)
     assert not app.exception
     assert any("No tracks match" in message.value for message in app.info)
+    app.text_input[0].set_value("").run(timeout=30)
+    assert not app.exception
+    assert len(app.dataframe) > 0

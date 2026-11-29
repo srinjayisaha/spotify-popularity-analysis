@@ -83,11 +83,27 @@ with recommend:
         selector["label"] = selector["name"] + " — " + selector["artists"]
         label = st.selectbox("Seed track", selector["label"].tolist(), key="seed_track")
         position = int(selector.index[selector["label"] == label][0])
+        seed = tracks.iloc[position]
+        st.caption(f"Selected: {seed['name']} · {seed['artists']} · Spotify popularity {int(seed['popularity'])}/100")
         alpha = st.slider("Weight given to audio similarity", 0.0, 1.0, 0.8, 0.05, help="1.0 uses cosine similarity alone; 0.0 ranks by source popularity alone.")
-        recommendations = recommend_tracks(position, tracks, scaled_tracks, alpha=alpha, n=8)
-        result = recommendations.loc[:, ["name", "artists", "popularity", "similarity", "recommendation_score"]].rename(columns={"artists": "artist", "popularity": "Spotify popularity"})
-        st.dataframe(result, hide_index=True, column_config={"similarity": st.column_config.NumberColumn("Cosine similarity", format="%.3f"), "recommendation_score": st.column_config.NumberColumn("Blended score", format="%.3f")})
-        st.caption("Cosine similarity compares vector direction, not song identity or listener preference. A high score means proximity in this selected six-feature representation.")
+        with st.expander("Filter recommendations"):
+            popularity_range = st.slider("Spotify popularity range", 0, 100, (0, 100), help="Filters the source popularity score; it is not a measure of how familiar a song is to you.")
+            exclude_artist = st.checkbox("Exclude the same credited artist list", help="This matches the complete artist credit; collaborations may still include the same artist.")
+            count = st.slider("Number of recommendations", 3, 20, 8)
+        recommendations = recommend_tracks(position, tracks, scaled_tracks, alpha=alpha, n=count, exclude_same_artist=exclude_artist, min_popularity=popularity_range[0], max_popularity=popularity_range[1])
+        if recommendations.empty:
+            st.info("No recommendations match these filters. Widen the popularity range or include the same artist credit.")
+        else:
+            result = recommendations.loc[:, ["name", "artists", "popularity", "similarity", "recommendation_score"]].rename(columns={"name": "Track", "artists": "Artist credit", "popularity": "Spotify popularity"})
+            if "id" in recommendations:
+                result["Listen on Spotify"] = "https://open.spotify.com/track/" + recommendations["id"].astype(str)
+            st.dataframe(result, hide_index=True, column_config={"similarity": st.column_config.NumberColumn("Cosine similarity", format="%.3f"), "recommendation_score": st.column_config.NumberColumn("Blended score", format="%.3f"), "Listen on Spotify": st.column_config.LinkColumn("Spotify", display_text="Open track")})
+            st.caption(f"Showing {len(recommendations)} of up to {count} requested tracks. Similarity can range from −1 to 1; the blended score is a ranking score, not a percentage or a probability.")
+            chosen_index = st.selectbox("Compare a recommendation with the seed", recommendations.index.tolist(), format_func=lambda i: f"{tracks.loc[i, 'name']} — {tracks.loc[i, 'artists']}")
+            comparison_features = ["danceability", "energy", "acousticness", "valence"]
+            comparison = pd.DataFrame({"Feature": comparison_features * 2, "Value": [seed[f] for f in comparison_features] + [tracks.loc[chosen_index, f] for f in comparison_features], "Track": ["Seed"] * 4 + ["Recommendation"] * 4})
+            st.plotly_chart(px.bar(comparison, x="Feature", y="Value", color="Track", barmode="group", range_y=[0, 1], labels={"Value": "Audio feature value (0–1)"}), width="stretch", config={"displaylogo": False})
+            st.caption("This comparison shows four of the six features used in ranking. Tempo and loudness also contribute after standardization. Similarity measures direction relative to the sample average, not listener preference.")
 
 with predict:
     st.header("Popularity-model demonstration", icon=":material/auto_graph:")

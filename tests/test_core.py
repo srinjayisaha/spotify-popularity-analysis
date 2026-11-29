@@ -38,6 +38,26 @@ def test_invalid_recommendation_inputs_are_rejected() -> None:
         recommend_tracks(0, data, standardize_features(data), alpha=1.1)
 
 
+def test_recommendation_filters_and_empty_result() -> None:
+    data = prepare_tracks(tracks())
+    scaled = standardize_features(data)
+    result = recommend_tracks(0, data, scaled, alpha=0, min_popularity=50, max_popularity=70)
+    assert result["name"].tolist() == ["B"]
+    assert recommend_tracks(0, data, scaled, min_popularity=90).empty
+    data.loc[1, "artists"] = data.loc[0, "artists"]
+    assert "B" not in recommend_tracks(0, data, scaled, exclude_same_artist=True)["name"].tolist()
+    with pytest.raises(ValueError):
+        recommend_tracks(0, data, scaled, min_popularity=80, max_popularity=20)
+
+
+def test_recommendations_with_non_default_index_are_rejected() -> None:
+    data = prepare_tracks(tracks())
+    scaled = standardize_features(data)
+    data.index = [10, 20, 30]
+    with pytest.raises(ValueError, match="positional index"):
+        recommend_tracks(0, data, scaled)
+
+
 def test_diversity_and_pca_known_properties() -> None:
     matrix = np.array([[1., 0.], [0., 1.], [1., 0.]])
     assert diversity_score([0], matrix) == 0

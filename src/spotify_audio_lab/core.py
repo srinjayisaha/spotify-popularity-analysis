@@ -53,7 +53,8 @@ def standardize_features(data: pd.DataFrame, features: Sequence[str] = RECOMMEND
 
 
 def recommend_tracks(
-    position: int, data: pd.DataFrame, scaled_data: np.ndarray, *, alpha: float = 0.8, n: int = 5
+    position: int, data: pd.DataFrame, scaled_data: np.ndarray, *, alpha: float = 0.8, n: int = 5,
+    exclude_same_artist: bool = False, min_popularity: int = 0, max_popularity: int = 100,
 ) -> pd.DataFrame:
     """Rank other tracks by cosine similarity blended with normalized popularity.
 
@@ -68,12 +69,22 @@ def recommend_tracks(
         raise ValueError("data and scaled_data must have the same number of rows.")
     if not 0 <= position < len(data):
         raise IndexError("position is outside the data.")
+    if not 0 <= min_popularity <= max_popularity <= 100:
+        raise ValueError("Popularity bounds must be ordered and between 0 and 100.")
+    if not data.index.equals(pd.RangeIndex(len(data))):
+        raise ValueError("data must have a consecutive positional index starting at zero.")
+    if scaled_data.ndim != 2 or not np.isfinite(scaled_data).all():
+        raise ValueError("scaled_data must be a finite two-dimensional matrix.")
     similarity = cosine_similarity(scaled_data[[position]], scaled_data)[0]
     result = data.copy()
     result["similarity"] = similarity
     result["normalized_popularity"] = result["popularity"].clip(0, 100) / 100
     result["recommendation_score"] = alpha * result["similarity"] + (1 - alpha) * result["normalized_popularity"]
-    return result.drop(index=position).nlargest(n, "recommendation_score")
+    result = result.drop(index=position)
+    result = result[result["popularity"].between(min_popularity, max_popularity)]
+    if exclude_same_artist:
+        result = result[result["artists"] != data.iloc[position]["artists"]]
+    return result.nlargest(n, "recommendation_score")
 
 
 def diversity_score(indices: Sequence[int], scaled_data: np.ndarray) -> float:
