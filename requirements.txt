@@ -1,7 +1,7 @@
-streamlit>=1.52,<2
-pandas>=2.2,<3
-numpy>=1.26,<3
-scikit-learn>=1.5,<2
-joblib>=1.4,<2
-plotly>=5.24,<7
-pytest>=8,<9
+streamlit==1.63.0
+pandas==3.0.5
+numpy==2.5.3
+scikit-learn==1.9.1
+joblib==1.6.0
+plotly==7.0.0
+pytest==8.4.2

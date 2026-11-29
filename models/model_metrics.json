@@ -1,7 +1,13 @@
 {
   "training_rows": 60000,
   "test_rows": 15000,
-  "mae": 11.8485,
-  "r2": 0.3360,
+  "mae": 11.848549106308743,
+  "r2": 0.33603198226153386,
+  "baseline_mae": 15.252015813333333,
+  "group_training_rows": 59366,
+  "group_test_rows": 15634,
+  "group_mae": 11.940149818616115,
+  "group_r2": 0.31944487207358796,
+  "group_baseline_mae": 15.094037546396994,
   "random_state": 42
 }

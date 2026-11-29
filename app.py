@@ -62,27 +62,32 @@ with explore:
     st.header("Audio characteristics across release years", icon=":material/show_chart:")
     metric = st.selectbox("Audio characteristic", [*RECOMMENDATION_FEATURES, "speechiness", "instrumentalness", "liveness"], key="trend_metric")
     cutoff = st.slider("Minimum Spotify popularity score", 0, 100, 50, key="trend_cutoff")
-    filtered = tracks.loc[(tracks["popularity"] >= cutoff) & tracks["year"].notna()].copy()
-    trend = filtered.groupby("year", as_index=False)[metric].mean().rename(columns={metric: "mean_value"})
+    analysis_tracks = load_tracks(ROOT / "data" / "analysis_tracks.csv")
+    filtered = analysis_tracks.loc[(analysis_tracks["popularity"] >= cutoff) & analysis_tracks["year"].notna()].copy()
+    trend = filtered.groupby("year", as_index=False).agg(mean_value=(metric, "mean"), track_count=(metric, "size"))
     if trend.empty:
         st.warning("No tracks satisfy this filter. Lower the popularity threshold.")
     else:
-        figure = px.line(trend, x="year", y="mean_value", markers=True, labels={"year": "Release year", "mean_value": f"Mean {metric} (dataset units)"})
+        figure = px.line(trend, x="year", y="mean_value", markers=True, hover_data={"track_count": True}, labels={"year": "Release year", "mean_value": f"Mean {metric} (dataset units)", "track_count": "Tracks"})
         st.plotly_chart(figure, width="stretch", config={"displaylogo": False})
-        st.caption(f"Each point is the arithmetic mean for {len(filtered):,} filtered tracks. Tempo is in BPM; loudness is in dB; most other features range from 0 to 1.")
+        st.caption(f"Each point is an annual mean; hover to see the track count. This random sample contains {len(filtered):,} tracks after filtering. Small annual counts can make means unstable. Tempo is in BPM; loudness is in dB; most other features range from 0 to 1. The source catalog itself is not a representative sample of all music.")
 
 with recommend:
     st.header("Find tracks with similar audio profiles", icon=":material/library_music:")
     st.write("Features are standardized before comparison so tempo and loudness do not dominate variables measured on 0–1 scales.")
-    selector = tracks.nlargest(min(2_000, len(tracks)), "popularity").copy()
-    selector["label"] = selector["name"] + " — " + selector["artists"]
-    label = st.selectbox("Seed track", selector["label"].tolist(), key="seed_track")
-    position = int(selector.index[selector["label"] == label][0])
-    alpha = st.slider("Weight given to audio similarity", 0.0, 1.0, 0.8, 0.05, help="1.0 uses cosine similarity alone; 0.0 ranks by source popularity alone.")
-    recommendations = recommend_tracks(position, tracks, scaled_tracks, alpha=alpha, n=8)
-    result = recommendations.loc[:, ["name", "artists", "popularity", "similarity", "recommendation_score"]].rename(columns={"artists": "artist", "popularity": "Spotify popularity"})
-    st.dataframe(result, hide_index=True, column_config={"similarity": st.column_config.NumberColumn("Cosine similarity", format="%.3f"), "recommendation_score": st.column_config.NumberColumn("Blended score", format="%.3f")})
-    st.caption("Cosine similarity compares vector direction, not song identity or listener preference. A high score means proximity in this selected six-feature representation.")
+    query = st.text_input("Search title or artist", placeholder="Type part of a title or artist name")
+    selector = tracks.loc[tracks["name"].str.contains(query, case=False, regex=False) | tracks["artists"].str.contains(query, case=False, regex=False)].nlargest(2_000, "popularity").copy()
+    if selector.empty:
+        st.info("No tracks match that search. Try another title or artist.")
+    else:
+        selector["label"] = selector["name"] + " — " + selector["artists"]
+        label = st.selectbox("Seed track", selector["label"].tolist(), key="seed_track")
+        position = int(selector.index[selector["label"] == label][0])
+        alpha = st.slider("Weight given to audio similarity", 0.0, 1.0, 0.8, 0.05, help="1.0 uses cosine similarity alone; 0.0 ranks by source popularity alone.")
+        recommendations = recommend_tracks(position, tracks, scaled_tracks, alpha=alpha, n=8)
+        result = recommendations.loc[:, ["name", "artists", "popularity", "similarity", "recommendation_score"]].rename(columns={"artists": "artist", "popularity": "Spotify popularity"})
+        st.dataframe(result, hide_index=True, column_config={"similarity": st.column_config.NumberColumn("Cosine similarity", format="%.3f"), "recommendation_score": st.column_config.NumberColumn("Blended score", format="%.3f")})
+        st.caption("Cosine similarity compares vector direction, not song identity or listener preference. A high score means proximity in this selected six-feature representation.")
 
 with predict:
     st.header("Popularity-model demonstration", icon=":material/auto_graph:")
@@ -107,7 +112,8 @@ with predict:
             st.caption("This regression output is conditional on the training sample and selected features. It is not a forecast of commercial success or evidence that changing a feature causes popularity.")
         if METRICS_PATH.exists():
             metrics = json.loads(METRICS_PATH.read_text(encoding="utf-8"))
-            st.caption(f"Held-out evaluation: MAE {metrics['mae']:.2f} popularity points; R² {metrics['r2']:.3f}; random seed {metrics['random_state']}.")
+            st.write(f"On a random held-out test set, predictions were off by **{metrics['mae']:.1f} points on average** (MAE). Predicting the training-set mean for every track gave an MAE of {metrics['baseline_mae']:.1f}. R² was {metrics['r2']:.3f}.")
+            st.caption(f"On a separate artist-list group split, model MAE was {metrics['group_mae']:.1f} versus {metrics['group_baseline_mae']:.1f} for the mean baseline. Artist lists are grouped as whole strings, so collaborations can still share individual artists across the split.")
 
 with foundations:
     st.header("Mathematical foundations", icon=":material/functions:")
@@ -126,10 +132,10 @@ with foundations:
 
 with about:
     st.header("About the project", icon=":material/article:")
-    st.write("This project uses Spotify track metadata to explore audio features, compare songs, and estimate popularity. The demo combines 2,000 highly popular tracks with 10,000 randomly sampled tracks, so its trends do not represent the full dataset.")
+    st.write("This project uses Spotify track metadata to explore audio features, compare songs, and estimate popularity. Trends use a random sample of 20,000 cleaned records; recommendations use a separate sample enriched with popular tracks.")
     st.subheader("Scope and limitations")
     st.markdown("- The demo is a reproducible sample, not the complete Spotify catalog.\n- Popularity labels are observational and can change.\n- A Random Forest models associations, not causation.\n- Content-based recommendations omit social and contextual listening signals.")
     st.subheader("Repository")
     st.markdown(f"[View the GitHub repository]({GITHUB_URL}) (currently private).")
     st.subheader("References and data notes")
-    st.markdown("- Spotify Web API [audio-feature documentation](https://developer.spotify.com/documentation/web-api/reference/get-audio-features).\n- scikit-learn [RandomForestRegressor](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestRegressor.html), [StandardScaler](https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.StandardScaler.html), and [cosine similarity](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.pairwise.cosine_similarity.html).\n- Jolliffe & Cadima (2016), [Principal component analysis: a review](https://doi.org/10.1098/rsta.2015.0202).\n\nThe demo is derived reproducibly from the Spotify Tracks Dataset (Kaggle, Mauro Di Pietro). Spotify popularity is a platform-specific score, not a measure of artistic quality.")
+    st.markdown("- Spotify Web API [audio-feature documentation](https://developer.spotify.com/documentation/web-api/reference/get-audio-features).\n- scikit-learn [RandomForestRegressor](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestRegressor.html), [StandardScaler](https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.StandardScaler.html), and [cosine similarity](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.pairwise.cosine_similarity.html).\n- Jolliffe & Cadima (2016), [Principal component analysis: a review](https://doi.org/10.1098/rsta.2015.0202).\n\nThe data is derived from the Spotify Tracks Dataset on Kaggle, published by Yamac Eren Ay. Spotify popularity is a platform-specific score, not a measure of artistic quality.")

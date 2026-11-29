@@ -29,11 +29,11 @@ PCA is implemented directly with NumPy: compute covariance \(C\), solve \(Cv_k=\
 
 ## Data and methodology
 
-The local source is the [Spotify Tracks Dataset](https://www.kaggle.com/datasets/yamaerenay/spotify-dataset-19212020-600k-tracks) by Mauro Di Pietro. The raw data is deliberately not versioned: `tracks.csv` is 106 MB and source licensing/access should be reviewed before redistribution.
+The local source is the [Spotify Tracks Dataset](https://www.kaggle.com/datasets/yamaerenay/spotify-dataset-19212020-600k-tracks), published by Yamac Eren Ay. The raw data is not versioned: `tracks.csv` is 106 MB. The dataset's license and Spotify's applicable terms could not be independently verified from the accessible source page; confirm rights to redistribute the derived samples and model before making this repository or app public.
 
-`scripts/prepare_demo_assets.py` cleans the local source, creates a 12,000-row demo sample (the 2,000 highest-popularity tracks plus 10,000 randomly sampled others), fits an 80-tree Random Forest on a separate 75,000-row sample with `random_state=42`, and writes held-out MAE and R² to `models/model_metrics.json`. The demo sample is deliberately enriched with popular tracks and is not representative of the full dataset, so its trends should not be generalized to the full catalog.
+`scripts/prepare_demo_assets.py` cleans the local source and creates two samples: 20,000 randomly selected tracks for trend analysis and 12,000 tracks for recommendations (the 2,000 highest-popularity tracks plus 10,000 randomly sampled others). It fits an 80-tree Random Forest on a 75,000-row sample with `random_state=42`, and saves held-out metrics. The random analysis sample represents the cleaned source, not all music; the recommendation sample is enriched with popular tracks.
 
-On the held-out random test split, the model has a mean absolute error of **11.85 popularity points** and an R² of **0.336**. These results describe this split and dataset; they do not establish performance on future releases or unfamiliar artists.
+On the held-out random test split, the model has a mean absolute error of **11.85 popularity points** and an R² of **0.336**, compared with **15.25 MAE** for a training-mean baseline. On an artist-list group split, MAE is **11.94** versus **15.09** for the baseline, with R² **0.319**. Groups are complete artist-list strings, so an individual artist in different collaborations can appear on both sides. Neither split establishes performance on future releases or wholly unfamiliar artists.
 
 The model estimates the popularity values observed in this dataset. It does **not** predict commercial success, establish causality, or incorporate lyrics, release date effects, playlisting, audience, artist history, or marketing.
 
@@ -50,7 +50,7 @@ models/popularity_rf.joblib    Generated, compact deployment model
 
 ## Local installation and run
 
-Requires Python 3.10+.
+Use Python 3.14 for the pinned environment used to build the included model. The model artifact should be loaded only from a trusted source; joblib files can execute code when deserialized.
 
 ```bash
 python -m venv .venv
@@ -75,7 +75,7 @@ PYTHONPATH=src streamlit run app.py
 
 ## Limitations and future work
 
-- Evaluate temporal or artist-group splits to reduce leakage risk.
+- Evaluate a chronological split and a stricter individual-artist split to reduce leakage risk.
 - Add model cards, residual diagnostics, and confidence intervals/quantile estimates.
 - Compare content-based recommendations with collaborative-filtering approaches only if appropriate interaction data is licensed and available.
 - Extend the existing Streamlit smoke test to cover more interactions.
