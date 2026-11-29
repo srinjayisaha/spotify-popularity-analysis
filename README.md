@@ -1,12 +1,12 @@
 # Spotify Audio Lab
 
-An interactive Streamlit portfolio project that explores Spotify audio features, produces content-based recommendations, visualizes principal components, and demonstrates a Random Forest popularity-regression workflow.
+An analysis of Spotify track metadata, with an interactive app for exploring audio features, finding similar tracks, and estimating popularity with a Random Forest.
 
 > **Live application:** to be added after deployment. The [GitHub repository](https://github.com/srinjayisaha/spotify-popularity-analysis) is currently private.
 
 ## Motivation
 
-Music metadata offers a compact example of common data-science tasks: data cleaning, scale-sensitive distance calculations, supervised learning, dimensionality reduction, and careful interpretation of observational data. This project emphasizes the assumptions behind each step rather than treating a prediction as a fact.
+The project asks two questions: which tracks have similar audio features, and how much of the variation in Spotify popularity can those features explain? It combines exploratory analysis with a recommendation method and a regression model, while keeping their limitations visible.
 
 ## Core features
 
@@ -31,7 +31,9 @@ PCA is implemented directly with NumPy: compute covariance \(C\), solve \(Cv_k=\
 
 The local source is the [Spotify Tracks Dataset](https://www.kaggle.com/datasets/yamaerenay/spotify-dataset-19212020-600k-tracks) by Mauro Di Pietro. The raw data is deliberately not versioned: `tracks.csv` is 106 MB and source licensing/access should be reviewed before redistribution.
 
-`scripts/prepare_demo_assets.py` cleans the local source, creates a deterministic 12,000-row demo sample, fits a compact 80-tree Random Forest on a 75,000-row sample with `random_state=42`, and writes held-out MAE and R² to `models/model_metrics.json`. This makes the published app self-contained without publishing the 3.1 GB legacy model artifact.
+`scripts/prepare_demo_assets.py` cleans the local source, creates a 12,000-row demo sample (the 2,000 highest-popularity tracks plus 10,000 randomly sampled others), fits an 80-tree Random Forest on a separate 75,000-row sample with `random_state=42`, and writes held-out MAE and R² to `models/model_metrics.json`. The demo sample is deliberately enriched with popular tracks and is not representative of the full dataset, so its trends should not be generalized to the full catalog.
+
+On the held-out random test split, the model has a mean absolute error of **11.85 popularity points** and an R² of **0.336**. These results describe this split and dataset; they do not establish performance on future releases or unfamiliar artists.
 
 The model estimates the popularity values observed in this dataset. It does **not** predict commercial success, establish causality, or incorporate lyrics, release date effects, playlisting, audience, artist history, or marketing.
 
@@ -54,7 +56,7 @@ Requires Python 3.10+.
 python -m venv .venv
 source .venv/bin/activate  # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python scripts/prepare_demo_assets.py  # requires local tracks.csv
+python scripts/prepare_demo_assets.py  # optional: regenerate assets; requires local tracks.csv
 PYTHONPATH=src pytest -q
 PYTHONPATH=src streamlit run app.py
 ```
@@ -76,7 +78,7 @@ PYTHONPATH=src streamlit run app.py
 - Evaluate temporal or artist-group splits to reduce leakage risk.
 - Add model cards, residual diagnostics, and confidence intervals/quantile estimates.
 - Compare content-based recommendations with collaborative-filtering approaches only if appropriate interaction data is licensed and available.
-- Add application tests with `streamlit.testing.v1.AppTest` after generated assets are present.
+- Extend the existing Streamlit smoke test to cover more interactions.
 
 ## Academic references
 
@@ -85,4 +87,4 @@ PYTHONPATH=src streamlit run app.py
 
 ## Development tools and AI assistance
 
-The project direction, review, and final claims remain the project owner's responsibility. AI assistance was used for code organization, testing scaffolding, documentation structure, and interface wording. Before discussing this project in an interview, the owner should be able to explain the train/test split, MAE/R², scaling, cosine similarity, PCA eigendecomposition, and why none of these methods demonstrates causality.
+AI assistance was used for code organization, tests, documentation, and interface wording. Project direction, review, and interpretation remain the project owner's responsibility.

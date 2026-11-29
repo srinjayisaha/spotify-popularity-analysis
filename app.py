@@ -37,7 +37,7 @@ def load_model(path: Path):
 
 
 st.title("Spotify Audio Lab", icon=":material/graphic_eq:")
-st.write("An interactive study of audio-feature similarity, exploratory trends, and a deliberately limited popularity-prediction model.")
+st.write("Explore Spotify audio features, find similar tracks, and see how well those features estimate popularity.")
 st.caption("Portfolio project • Python, pandas, NumPy, scikit-learn, Plotly, and Streamlit")
 try:
     tracks = load_tracks(DATA_PATH)
@@ -126,7 +126,7 @@ with foundations:
 
 with about:
     st.header("About the project", icon=":material/article:")
-    st.write("Spotify Audio Lab is an educational portfolio project that makes its modeling assumptions visible. The application separates numerical functions from the Streamlit interface and tests preprocessing, recommendation, and PCA logic.")
+    st.write("This project uses Spotify track metadata to explore audio features, compare songs, and estimate popularity. The demo combines 2,000 highly popular tracks with 10,000 randomly sampled tracks, so its trends do not represent the full dataset.")
     st.subheader("Scope and limitations")
     st.markdown("- The demo is a reproducible sample, not the complete Spotify catalog.\n- Popularity labels are observational and can change.\n- A Random Forest models associations, not causation.\n- Content-based recommendations omit social and contextual listening signals.")
     st.subheader("Repository")
@@ -134,4 +134,4 @@ with about:
     st.subheader("References and data notes")
     st.markdown("- Spotify Web API [audio-feature documentation](https://developer.spotify.com/documentation/web-api/reference/get-audio-features).\n- scikit-learn [RandomForestRegressor](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestRegressor.html), [StandardScaler](https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.StandardScaler.html), and [cosine similarity](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.pairwise.cosine_similarity.html).\n- Jolliffe & Cadima (2016), [Principal component analysis: a review](https://doi.org/10.1098/rsta.2015.0202).\n\nThe demo is derived reproducibly from the Spotify Tracks Dataset (Kaggle, Mauro Di Pietro). Spotify popularity is a platform-specific score, not a measure of artistic quality.")
     st.subheader("AI-assisted development")
-    st.write("The project owner defines the scope, evaluates claims and sources, and is responsible for understanding the methods. AI assistance was used to improve code organization, tests, documentation, and interface copy; this is disclosed for academic transparency.")
+    st.write("AI assistance was used for code organization, tests, documentation, and interface wording. Project direction, review, and interpretation remain the project owner's responsibility.")
