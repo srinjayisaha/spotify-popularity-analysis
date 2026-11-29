@@ -1,0 +1,7 @@
+{
+  "training_rows": 60000,
+  "test_rows": 15000,
+  "mae": 11.8485,
+  "r2": 0.3360,
+  "random_state": 42
+}

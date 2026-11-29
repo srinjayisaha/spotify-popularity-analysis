@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.streamlit/secrets.toml
+*.py[cod]
+
+# Source artifacts retained locally only; see scripts/prepare_demo_assets.py.
+/tracks.csv
+/artists.csv
+/dict_artists.json
+/spotify_popularity_rf.joblib
+/consumerapp.py
+
+# Keep only the compact deployment model produced by the preparation script.
+/models/*.joblib
+!/models/popularity_rf.joblib
