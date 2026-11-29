@@ -2,7 +2,7 @@
 
 An analysis of Spotify track metadata, with an interactive app for exploring audio features, finding similar tracks, and estimating popularity with a Random Forest.
 
-> **Live application:** to be added after deployment. The [GitHub repository](https://github.com/srinjayisaha/spotify-popularity-analysis) is currently private.
+> **Live application:** [Spotify Audio Lab](https://spotify-popularity-analysis-fh5dwtksndrtbhlnuc6oab.streamlit.app/). The [GitHub repository](https://github.com/srinjayisaha/spotify-popularity-analysis) is currently private.
 
 ## Motivation
 
