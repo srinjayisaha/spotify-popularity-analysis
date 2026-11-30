@@ -33,29 +33,9 @@ ENDPOINTS = {
 }
 
 
-def feature_visual(feature: str, fraction: float) -> str:
-    """Return a decorative meter, never an audio waveform or model explanation."""
-    fraction = float(np.clip(fraction, 0, 1))
-    if feature == "valence":
-        selected = int(round(fraction * 20))
-        shapes = "".join(
-            f'<circle cx="{12 + i * 19}" cy="30" r="{7 if i == selected else 4}" fill="{"#1ED760" if i <= selected else "#444944"}" />'
-            for i in range(21)
-        )
-    else:
-        bars = []
-        for i in range(60):
-            envelope = .25 + .75 * abs(np.sin(i * .37 + .4) * np.cos(i * .13 + 1.1))
-            height = 7 + (14 + 36 * fraction) * envelope
-            color = "#1ED760" if i / 59 <= fraction else "#315f3e"
-            bars.append(f'<rect x="{i * 6.7:.1f}" y="{30-height/2:.1f}" width="4" height="{height:.1f}" rx="2" fill="{color}" />')
-        shapes = "".join(bars)
-    return f'<svg viewBox="0 0 400 60" width="100%" height="60" role="img" aria-label="Illustrative visual meter, not a measured audio signal">{shapes}</svg>'
-
-
 def studio(tracks, load_tracks, load_model, scale_catalog, chart, artist_name, root):
     st.title("Prediction Studio")
-    st.caption("01 CREATE  →  02 PREDICT  →  03 EXPERIMENT")
+    st.write("Change a song's audio features and see what the model predicts.")
     try:
         model = load_model()
         reference = load_tracks("analysis_tracks.csv")
@@ -64,7 +44,7 @@ def studio(tracks, load_tracks, load_model, scale_catalog, chart, artist_name, r
         return
     eligible = tracks.dropna(subset=list(PREDICTION_FEATURES))
     presets = {"Custom": None, "Dance-oriented": ("danceability", False), "High-energy": ("energy", False), "Acoustic": ("acousticness", False), "Mellow": ("energy", True)}
-    st.subheader("What kind of song are you creating?")
+    st.subheader("Choose a starting point")
     preset = st.selectbox("Choose a starting sound", list(presets), help="Presets use actual observations from the demo catalog.")
     spec = presets[preset]
     source = None if spec is None else eligible.sort_values(spec[0], ascending=spec[1]).iloc[0]
@@ -72,9 +52,8 @@ def studio(tracks, load_tracks, load_model, scale_catalog, chart, artist_name, r
         st.caption(f"Starting values from {source['name']} — {artist_name(source['artists'])}. Values outside the controls are clipped.")
     else:
         st.caption("Start with medians from the random analysis sample and adjust them to make your own profile.")
-    st.subheader("01 / Find your sound")
-    st.write("Explore the characteristics that define a track's audio profile.")
-    st.caption("Visual meters are illustrative, not measured waveforms or model outputs.")
+    st.subheader("Adjust the audio features")
+    st.caption("Move a slider to describe the track. The model uses these values when you select Generate prediction.")
     with st.container():
         values = {}
         def control(feature):
@@ -83,19 +62,9 @@ def studio(tracks, load_tracks, load_model, scale_catalog, chart, artist_name, r
             default = float(np.clip(raw, lo, hi))
             label = {"tempo": "Tempo (BPM)", "loudness": "Loudness (dB)", "duration_min": "Duration (minutes)"}.get(feature, feature.capitalize())
             key = f"{preset}_{feature}"
-            current = float(st.session_state.get(key, default))
-            with st.container(border=True, key=f"feature_card_{feature}"):
-                title, number = st.columns([4, 1], vertical_alignment="center")
-                title.markdown(f"**{label}**")
-                number.markdown(f":green[{current:.2f}]")
-                st.caption(HELP[feature])
-                st.image(feature_visual(feature, (current - lo) / (hi - lo)), width="stretch")
-                values[feature] = st.slider(label, lo, hi, default, .01 if feature not in BOUNDS else (.1 if feature == "duration_min" else .5), key=key, label_visibility="collapsed")
-                low, high = ENDPOINTS[feature]
-                a, b = st.columns(2)
-                a.caption(low)
-                b.markdown(f'<p style="text-align:right; color:#A7ADA8; font-size:0.8rem;">{high}</p>', unsafe_allow_html=True)
-                st.caption(f"Range: {lo:g}–{hi:g}" + (" BPM" if feature == "tempo" else " dB" if feature == "loudness" else " min" if feature == "duration_min" else ""))
+            low, high = ENDPOINTS[feature]
+            values[feature] = st.slider(label, lo, hi, default, .01 if feature not in BOUNDS else (.1 if feature == "duration_min" else .5), key=key, help=HELP[feature])
+            st.caption(f"{HELP[feature]}  {low} → {high}.")
         left, right = st.columns(2, gap="large")
         with left:
             st.markdown("**Rhythm**")
@@ -108,7 +77,7 @@ def studio(tracks, load_tracks, load_model, scale_catalog, chart, artist_name, r
             st.markdown("**Texture**")
             control("acousticness"); control("instrumentalness")
         with st.expander("Advanced controls"):
-            st.caption("These remaining model inputs have sensible defaults; adjust them if you wish.")
+            st.caption("Speechiness, liveness and duration use the selected preset's values, or sample medians for Custom. You can change them here.")
             for f in ("speechiness", "liveness", "duration_min"): control(f)
         submitted = st.button("Generate prediction", type="primary")
     with st.expander("Hear examples from the catalog"):
@@ -129,7 +98,7 @@ def studio(tracks, load_tracks, load_model, scale_catalog, chart, artist_name, r
     baseline = st.session_state.studio_values
     predict = lambda d: float(model.predict(pd.DataFrame([d], columns=PREDICTION_FEATURES))[0])
     original = predict(baseline)
-    st.subheader("02 / Understand your prediction")
+    st.subheader("Your prediction")
     a, b = st.columns(2)
     a.metric("Estimated Spotify popularity", f"{original:.1f} / 100")
     b.metric("Recorded popularity median", f"{reference['popularity'].median():.0f} / 100")
@@ -143,8 +112,8 @@ def studio(tracks, load_tracks, load_model, scale_catalog, chart, artist_name, r
     chart(px.scatter(comp, x="Value", y="Feature", color="Profile", range_x=[0, 1], color_discrete_sequence=[GREEN, BLUE], title="Your profile and the sample median", labels={"Value": "Normalized audio feature (0–1)", "Feature": ""}), 290)
     with st.expander("How reliable is this estimate?"):
         st.write("The deployed model's held-out mean absolute error is 11.85 points, compared with 15.25 for the training-mean baseline. This is an average, not an error bound for an individual song. No prediction interval is available.")
-    st.subheader("03 / What would happen if you changed the sound?")
-    st.write("This experiment shows how the model responds when one feature changes and the others remain fixed. It does not establish that changing this feature would cause a song to become more popular.")
+    st.subheader("Change one feature")
+    st.write("See how the prediction changes while the other features stay fixed. This does not show what would cause a song to become more popular.")
     feature = st.selectbox("Choose one characteristic", list(PREDICTION_FEATURES), format_func=lambda f: f.replace("_", " ").capitalize())
     data = reference[feature].dropna()
     lo, hi = (0., 1.) if feature not in BOUNDS else (float(data.min()), float(data.max()))
@@ -180,7 +149,7 @@ def research(tracks, load_tracks, load_model, scale_catalog, chart, artist_name,
         metrics = json.loads((root / "models/model_metrics.json").read_text())
     except (OSError, ValueError) as error:
         st.error(f"Research assets could not be loaded: {error}"); return
-    st.caption(f"The source tracks file has 586,672 records. This page explores a random sample of {len(data):,} cleaned tracks; each row represents a track. Popularity is a recorded 0–100 Spotify score, not a measure of artistic quality.")
+    st.caption(f"The source file has 586,672 records. This page uses a random sample of {len(data):,} cleaned tracks. Popularity is the dataset's recorded Spotify score from 0 to 100, not a measure of artistic quality.")
     chapters = ["The dataset", "Music over time", "Relationships in sound", "Reducing complexity", "Predicting popularity", "What is missing"]
     st.markdown("**In this story** · [The dataset](#01-understanding-the-dataset) · [Music over time](#02-how-has-music-changed-over-time) · [Relationships](#03-which-characteristics-move-together) · [PCA](#04-can-we-reduce-the-complexity-of-sound) · [Prediction](#05-what-predicts-popularity) · [Limitations](#06-what-can-the-model-not-explain)")
     if True:
@@ -236,7 +205,7 @@ def research(tracks, load_tracks, load_model, scale_catalog, chart, artist_name,
         chart(fig, 340)
         popular = trend[(trend.Group == popular_label) & trend.Mean.notna() & (trend.Decade + 9 <= dated.year.max())].sort_values("Decade")
         with st.container(border=True):
-            st.caption("KEY TAKEAWAY  /  THE SELECTED SAMPLE")
+            st.caption("What this comparison shows")
             if len(popular) >= 2:
                 previous, latest = popular.iloc[-2], popular.iloc[-1]
                 diff = float(latest.Mean - previous.Mean)
@@ -293,13 +262,14 @@ def research(tracks, load_tracks, load_model, scale_catalog, chart, artist_name,
         st.header("06 / What can the model not explain?")
         st.write("Artist recognition, promotion, playlist placement, release timing and audience behavior may matter but are not modeled. Popularity changes over time, and the catalog is not a random sample of all music.")
         st.write("A useful next question: how well does the model predict later releases or tracks by entirely unseen artists? The existing artist-list split does not prevent individual collaborators crossing the split.")
-    st.markdown("[Read the original notebook](https://github.com/srinjayisaha/spotify-popularity-analysis/blob/main/spotify_analysis.ipynb)")
+    notebook = root / "spotify_analysis.ipynb"
+    if notebook.exists():
+        st.download_button("Download the original notebook", notebook.read_bytes(), file_name="spotify_analysis.ipynb", mime="application/x-ipynb+json")
 
 
 def methodology(tracks, load_tracks, load_model, scale_catalog, chart, artist_name, root):
     st.title("Methodology")
-    st.write("How the measurements become a model — and what the mathematics tells us.")
-    st.caption("DATA → STANDARDIZATION → COVARIANCE → PCA → REGRESSION → EVALUATION")
+    st.write("How the measurements become a model, and why each step matters.")
     st.markdown("**Learning pathway** · [Prepare the data](#from-records-to-feature-vectors) · [Geometry of sound](#putting-features-on-comparable-scales) · [Predictive models](#linear-regression) · [Evaluation](#testing-predictions)")
     features = list(RECOMMENDATION_FEATURES)
     if True:
@@ -341,7 +311,7 @@ def methodology(tracks, load_tracks, load_model, scale_catalog, chart, artist_na
         captured = float(direction @ pair_cov @ direction / np.trace(pair_cov))
         subset = pair[np.random.default_rng(42).choice(len(pair), size=min(700, len(pair)), replace=False)]
         plot = px.scatter(x=subset[:, 0], y=subset[:, 1], opacity=.45, color_discrete_sequence=[GREEN], labels={"x": "Energy (standardized)", "y": "Acousticness (standardized)"}, title="A projection direction in audio-feature space")
-        extent = 3.5
+        extent = max(3.5, float(np.max(np.abs(subset))) * 1.05)
         plot.add_scatter(x=[-extent * direction[0], extent * direction[0]], y=[-extent * direction[1], extent * direction[1]], mode="lines", line=dict(color=GREEN, width=4), name="Selected direction")
         _, pair_vectors = np.linalg.eigh(pair_cov)
         principal = pair_vectors[:, -1]
@@ -369,7 +339,8 @@ def methodology(tracks, load_tracks, load_model, scale_catalog, chart, artist_na
             fig.add_scatter(x=[xi, xi], y=[yi, intercept + slope * xi], mode="lines", line=dict(color=AMBER, width=1), showlegend=False, hoverinfo="skip")
         fig.add_scatter(x=[0, 1], y=[intercept, intercept + slope], mode="lines", line=dict(color=GREEN), name="Your line")
         fig.add_scatter(x=[0, 1], y=[fitted_intercept, fitted_intercept + fitted_slope], mode="lines", line=dict(color=AMBER, dash="dash"), name="Least squares")
-        fig.update_yaxes(range=[0, 100]); chart(fig, 380)
+        endpoints = [0, 100, intercept, intercept + slope, fitted_intercept, fitted_intercept + fitted_slope]
+        fig.update_yaxes(range=[min(endpoints) - 5, max(endpoints) + 5]); chart(fig, 380)
         st.caption(f"Your line's sum of squared errors across 100 sampled tracks: {np.sum((y - (intercept + slope*x))**2):,.0f}. Vertical residuals are shown for the first 25 points; the fitted line minimizes squared errors across all points.")
         st.latex(r"\hat{y}=X\beta,\qquad \hat{\beta}=\arg\min_{\beta}\sum_i (y_i-x_i^\top\beta)^2")
         st.write("A column of ones in X supplies the intercept; β contains coefficients. Least squares chooses coefficients that minimize squared residuals, the differences between observed and predicted popularity. Geometrically, fitted values are a projection onto the span of X.")
@@ -407,4 +378,6 @@ def methodology(tracks, load_tracks, load_model, scale_catalog, chart, artist_na
         st.header("What the what-if experiment means")
         st.write("The studio varies one input for one profile while fixing all others: an individual conditional response. A partial dependence plot would instead average responses across many profiles; it is not implemented here.")
         st.write("Global impurity-based forest importance summarizes split use across the model; it does not attribute an individual prediction. Neither feature importance nor a what-if curve establishes causation, and fixed combinations can be rare in real music.")
-    st.markdown("[Original notebook](https://github.com/srinjayisaha/spotify-popularity-analysis/blob/main/spotify_analysis.ipynb)")
+    notebook = root / "spotify_analysis.ipynb"
+    if notebook.exists():
+        st.download_button("Download the original notebook", notebook.read_bytes(), file_name="spotify_analysis.ipynb", mime="application/x-ipynb+json")

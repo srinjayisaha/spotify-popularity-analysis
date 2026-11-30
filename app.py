@@ -23,7 +23,7 @@ st.markdown("""<style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 .block-container {max-width: 1200px; padding-top: 2.5rem; padding-bottom: 4rem;}
 p, label, button p, [data-testid="stMarkdownContainer"] {font-family: 'Inter', 'Segoe UI', sans-serif;}
-h1, h2, h3 {font-family: 'Inter', 'Segoe UI', sans-serif !important; font-weight: 600 !important; letter-spacing: -.015em;}
+h1, h2, h3 {font-family: 'Inter', 'Segoe UI', sans-serif !important; font-weight: 500 !important; letter-spacing: -.015em;}
 h1 {font-size: 2.45rem !important; line-height: 1.15 !important;}
 h2 {font-size: 1.75rem !important; line-height: 1.25 !important;}
 h3 {font-size: 1.35rem !important; line-height: 1.3 !important;}
@@ -31,7 +31,6 @@ div[data-testid="stMetricValue"] {font-family: 'Inter', 'Segoe UI', sans-serif; 
 [data-testid="stSidebar"] {background: #181818;}
 [data-testid="stSidebar"] button {justify-content: flex-start; min-height: 2.35rem;}
 [data-testid="stSidebar"] button p {text-align: left; width: 100%;}
-[class*="st-key-feature_card_"] {background: #1e1f1e; border-radius: 12px;}
 </style>""", unsafe_allow_html=True)
 
 GREEN = "#1ED760"
@@ -80,7 +79,7 @@ def show_artwork(row: pd.Series, width: int = 180) -> None:
     if image:
         st.image(image, width=width)
     else:
-        st.markdown("♪  **AUDIO / PROFILE**")
+        st.caption("Artwork unavailable")
 
 def chart(fig, height=320):
     fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(family="Inter, Segoe UI, sans-serif", color="#F4F5F4", size=13), margin=dict(l=15, r=20, t=55, b=20), height=height, legend_title_text="", hoverlabel=dict(bgcolor="#202420"))
@@ -99,7 +98,6 @@ if "page" not in st.session_state:
 with st.sidebar:
     st.markdown("### Spotify Popularity Lab")
     st.caption("Where music meets data.")
-    st.caption("EXPLORE")
     destinations = [
         ("Discover", "Find a song and explore its sound"),
         ("Play", "Guess a song's popularity"),
@@ -115,9 +113,8 @@ with st.sidebar:
 page = st.session_state.page
 
 if page == "Discover":
-    st.caption("SPOTIFY POPULARITY LAB / SOUND × DATA")
     st.title("Can you predict the next hit?")
-    st.write("An experiment in music, statistics and machine learning.")
+    st.write("Can audio features help explain a song's popularity? Explore the data, then try the model for yourself.")
     action, studio, _ = st.columns([1.2, 1.2, 1.6])
     if action.button("Play Human vs. Machine", type="primary"):
         st.session_state.page = "Play"
@@ -145,7 +142,6 @@ if page == "Discover":
         left, right = st.columns([1, 1.4], gap="large")
         with left:
             show_artwork(seed, 180)
-            st.caption("♫  /  TRACK PROFILE")
             st.subheader(seed["name"])
             st.write(artist_name(seed["artists"]))
             st.metric("Spotify popularity", f"{seed['popularity']:.0f} / 100")
@@ -167,7 +163,7 @@ if page == "Discover":
         else:
             for _, row in recs.iterrows():
                 a, b, c = st.columns([5, 2, 1.3], vertical_alignment="center")
-                a.markdown(f"♫　**{row['name']}**  \n　　{artist_name(row['artists'])}")
+                a.markdown(f"**{row['name']}**  \n{artist_name(row['artists'])}")
                 b.caption(f"Popularity {row['popularity']:.0f} · Similarity {row['similarity']:.2f}")
                 if pd.notna(row.get("id")):
                     c.link_button("Spotify ↗", f"https://open.spotify.com/track/{row['id']}")
@@ -207,20 +203,20 @@ elif page == "Play":
         song = tracks.loc[game["indices"][game["round"]]]
         left, right = st.columns([1, 1.1], gap="large")
         with left:
-            st.caption("NOW PLAYING / YOUR TURN")
             show_artwork(song, 180)
             st.subheader(song["name"])
             st.write(artist_name(song["artists"]))
             if pd.notna(song["year"]): st.caption(f"Released {int(song['year'])}")
             if pd.notna(song.get("id")): st.link_button("Listen on Spotify ↗", f"https://open.spotify.com/track/{song['id']}")
-            with st.form(f"guess_{game['round']}"):
-                guess = st.slider("Your popularity guess", 0, 100, 50)
-                submitted_guess = st.form_submit_button("Reveal score", type="primary")
-            if submitted_guess and len(results) == game["round"]:
-                predicted = float(model.predict(pd.DataFrame([song.loc[list(PREDICTION_FEATURES)].to_dict()], columns=PREDICTION_FEATURES))[0])
-                actual = float(song["popularity"])
-                results.append({"guess": guess, "model": predicted, "actual": actual, "user_error": abs(guess - actual), "model_error": abs(predicted - actual)})
-                st.rerun()
+            if len(results) == game["round"]:
+                with st.form(f"guess_{game['round']}"):
+                    guess = st.slider("Your popularity guess", 0, 100, 50)
+                    submitted_guess = st.form_submit_button("Reveal score", type="primary")
+                if submitted_guess:
+                    predicted = float(model.predict(pd.DataFrame([song.loc[list(PREDICTION_FEATURES)].to_dict()], columns=PREDICTION_FEATURES))[0])
+                    actual = float(song["popularity"])
+                    results.append({"guess": guess, "model": predicted, "actual": actual, "user_error": abs(guess - actual), "model_error": abs(predicted - actual)})
+                    st.rerun()
         with right:
             profile = pd.DataFrame({"Feature": [x.capitalize() for x in PROFILE], "Value": [song[x] for x in PROFILE]})
             chart(px.bar(profile, x="Value", y="Feature", orientation="h", range_x=[0, 1], color_discrete_sequence=[GREEN], title="Audio profile"), 270)
@@ -230,8 +226,6 @@ elif page == "Play":
             your_score.metric("Your prediction", f"{result['guess']:.0f}")
             model_score.metric("Model prediction", f"{result['model']:.1f}")
             recorded_score.metric("Recorded popularity", f"{result['actual']:.0f}")
-            comparison = pd.DataFrame({"Estimate": ["Your guess", "Model", "Recorded"], "Popularity": [result["guess"], result["model"], result["actual"]]})
-            chart(px.bar(comparison, x="Popularity", y="Estimate", orientation="h", range_x=[0, 100], color="Estimate", color_discrete_sequence=["#A1A9A2", GREEN, "#E7ECE8"], title="The reveal"), 250)
             st.write(f"Your error: **{result['user_error']:.1f}** points · Model error: **{result['model_error']:.1f}** points.")
             if st.button("Next round", type="primary"):
                 game["round"] += 1
