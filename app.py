@@ -125,23 +125,38 @@ if page == "Discover":
     if studio.button("Open Prediction Studio"):
         st.session_state.page = "Prediction Studio"
         st.rerun()
-    st.subheader("Explore the sound of popular music")
-    featured = tracks.nlargest(3, "popularity")
-    for col, (idx, track) in zip(st.columns(3), featured.iterrows()):
-        with col:
-            show_artwork(track, 200)
-            if st.button(track["name"], key=f"featured_{idx}"):
-                st.session_state["track_search"] = track["name"]
-                st.rerun()
-            st.caption(artist_name(track["artists"]))
-    st.subheader("Start with a track")
-    query = st.text_input("Search by track or artist", placeholder="Search the demo catalog", key="track_search")
-    matches = tracks.loc[tracks["name"].str.contains(query, case=False, regex=False) | tracks["artists"].str.contains(query, case=False, regex=False)].nlargest(2000, "popularity")
+    st.subheader("Find a song to start with")
+    st.write("Pick a track you know, then see its audio profile and find songs with a similar sound.")
+    with st.expander("Need inspiration? Browse popular tracks"):
+        featured = tracks.nlargest(3, "popularity")
+        for col, (idx, track) in zip(st.columns(3), featured.iterrows()):
+            with col:
+                show_artwork(track, 200)
+                if st.button(track["name"], key=f"featured_{idx}"):
+                    st.session_state["track_search"] = track["name"]
+                    st.session_state["discovery_pick"] = int(idx)
+                    st.rerun()
+                st.caption(artist_name(track["artists"]))
+    surprise, clear, _ = st.columns([1, 1, 3])
+    if surprise.button("Surprise me", help="Pick a track at random from the demo catalog."):
+        picked = tracks.sample(n=1).iloc[0]
+        st.session_state["track_search"] = picked["name"]
+        st.session_state["discovery_pick"] = int(picked.name)
+        st.rerun()
+    if clear.button("Clear search"):
+        st.session_state["track_search"] = ""
+        st.session_state.pop("discovery_pick", None)
+        st.rerun()
+    query = st.text_input("1. Search by track or artist", placeholder="Try a song title or artist name", key="track_search")
+    found = tracks.loc[tracks["name"].str.contains(query, case=False, regex=False) | tracks["artists"].str.contains(query, case=False, regex=False)]
+    matches = found.nlargest(2000, "popularity")
     if matches.empty:
         st.info("No tracks match that search. Try another title or artist.")
     else:
-        selected = st.selectbox("Choose a track", matches.index.tolist(), format_func=lambda i: f"{tracks.loc[i, 'name']} — {artist_name(tracks.loc[i, 'artists'])}")
+        st.caption(f"{len(found):,} matching tracks" + (" · showing the 2,000 most popular" if len(found) > len(matches) else "") + ".")
+        selected = st.selectbox("2. Choose your starting track", matches.index.tolist(), key="discovery_pick", format_func=lambda i: f"{tracks.loc[i, 'name']} — {artist_name(tracks.loc[i, 'artists'])}")
         seed = tracks.loc[selected]
+        st.subheader("Your starting track")
         left, right = st.columns([1, 1.4], gap="large")
         with left:
             show_artwork(seed, 180)

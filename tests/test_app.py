@@ -13,7 +13,13 @@ def test_app_renders_without_exception() -> None:
     assert any("No tracks match" in message.value for message in app.info)
     app.text_input[0].set_value("").run(timeout=30)
     assert not app.exception
+    next(button for button in app.button if button.label == "Surprise me").click().run(timeout=30)
     assert not app.exception
+    assert app.text_input[0].value
+    assert app.selectbox[0].value == app.session_state.discovery_pick
+    next(button for button in app.button if button.label == "Clear search").click().run(timeout=30)
+    assert not app.exception
+    assert app.text_input[0].value == ""
 
 
 def test_prediction_form_runs() -> None:
