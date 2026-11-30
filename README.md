@@ -1,97 +1,75 @@
 # Spotify Popularity Lab
 
-An analysis of Spotify track metadata, with an interactive app for exploring audio features, finding similar tracks, and estimating popularity with a Random Forest.
+How much can a song's audio characteristics tell us about its recorded Spotify popularity? This project explores that question through a research notebook and a Streamlit app. The app combines track discovery, a five-round guessing game, and an interactive Random Forest prediction studio.
 
-> **Live application:** [Spotify Audio Lab](https://spotify-popularity-analysis-fh5dwtksndrtbhlnuc6oab.streamlit.app/). The [GitHub repository](https://github.com/srinjayisaha/spotify-popularity-analysis) is currently private.
+![Prediction Studio with audio feature controls](docs/images/prediction-studio.png)
 
-## Motivation
+The prediction studio uses the saved model to estimate a historical popularity score and lets visitors vary one feature while holding the others fixed. Those changes show the model's behavior, not a causal effect or a probability of commercial success.
 
-The project asks two questions: which tracks have similar audio features, and how much of the variation in Spotify popularity can those features explain? It combines exploratory analysis with a recommendation method and a regression model, while keeping their limitations visible.
+## What the project contains
 
-## Core features
+- **Research:** trends, feature relationships, and PCA on a 20,000-track random sample of the cleaned source.
+- **Prediction:** an 80-tree Random Forest using ten audio and duration features, with an interactive what-if analysis.
+- **Discovery:** recommendations using cosine similarity on six standardized features, optionally blended with recorded popularity.
+- **Play:** compare guesses with the model across five tracks. The game is illustrative: its tracks are not verified as held-out observations.
+- **Methodology:** explanations and interactive examples of standardization, covariance, PCA, regression, evaluation, and cosine similarity.
 
-- Explore mean audio characteristics by release year and popularity threshold.
-- Search the demo catalog and recommend tracks using cosine similarity of six standardized audio features, with popularity weighting, filters, track links, and side-by-side audio comparisons.
-- Estimate the source dataset's popularity score from ten audio features with a reproducible Random Forest workflow.
-- Explain standardization, cosine similarity, covariance, eigenvectors, and PCA alongside live calculations, including an interactive projection.
-- Compare a personal guess with the model in a five-round game and explore conditional model responses in Prediction Studio.
+## Model and evaluation
 
-## Mathematical and statistical concepts
+The deployed model was fitted on 60,000 tracks and evaluated on a random held-out set of 15,000 tracks from a 75,000-track modeling sample. Its saved results are:
 
-For feature value \(x_{ij}\), standardization is \(z_{ij}=(x_{ij}-\mu_j)/\sigma_j\). It puts tempo and loudness on comparable scales with 0–1 audio features before similarity calculations.
+| Evaluation | Random Forest MAE | Mean baseline MAE | Random Forest R² |
+| --- | ---: | ---: | ---: |
+| Random held-out split | 11.85 | 15.25 | 0.336 |
+| Artist-list group split | 11.94 | 15.09 | 0.319 |
 
-Cosine similarity of vectors \(x\) and \(y\) is \(x^Ty/(\|x\|_2\|y\|_2)\). Recommendations use a transparent blended score:
+MAE is measured in popularity points. The artist-list split groups complete artist credits; individual collaborators can still appear in both sets. Neither split establishes accuracy for future releases or entirely unfamiliar artists. The original notebook also contains a separate 100-tree model and model comparisons; its results are not the deployed model's results.
 
-\[
-\text{score}=\alpha\,\text{cosine similarity}+(1-\alpha)\,\frac{\text{popularity}}{100}.
-\]
+The forest expects `danceability`, `energy`, `acousticness`, `valence`, `tempo`, `duration_min`, `speechiness`, `instrumentalness`, `liveness`, and `loudness`, in that order. It uses raw numeric values without a separate scaler. The app checks the saved model's feature names and order before prediction. Standardization is used separately for recommendations and PCA.
 
-PCA is implemented directly with NumPy: compute covariance \(C\), solve \(Cv_k=\lambda_kv_k\), sort descending eigenvalues, then project the standardized matrix onto the first two eigenvectors. scikit-learn supplies `StandardScaler`, cosine similarity, and the Random Forest implementation.
+Popularity can change over time and depends on factors beyond the audio features, such as artist recognition, release timing, promotion, and listener behavior. The model estimates scores observed in the source dataset; it does not explain why a track became popular.
 
-## Data and methodology
+## Data and reuse
 
-The local source is the [Spotify Tracks Dataset](https://www.kaggle.com/datasets/yamaerenay/spotify-dataset-19212020-600k-tracks), published by Yamac Eren Ay. The raw data is not versioned: `tracks.csv` is 106 MB. The dataset's license and Spotify's applicable terms could not be independently verified from the accessible source page; confirm rights to redistribute the derived samples and model before making this repository or app public.
+The source is the [Spotify Tracks Dataset on Kaggle](https://www.kaggle.com/datasets/yamaerenay/spotify-dataset-19212020-600k-tracks), published by Yamac Eren Ay. The raw `tracks.csv` and `artists.csv` files are not committed. To regenerate the compact assets, obtain the original dataset from Kaggle, place `tracks.csv` in the repository root, and run `python scripts/prepare_demo_assets.py`.
 
-Download the original dataset from the Kaggle page and place `tracks.csv` in the repository root to regenerate the compact assets. The accessible Kaggle page did not expose a verifiable license. Spotify's current [Developer Terms](https://developer.spotify.com/terms) restrict using Spotify Content to train or ingest into machine-learning models; whether those terms apply to this historical third-party dataset requires review. Do not assume that a Kaggle download grants redistribution or model-use rights; resolve this before public deployment.
+The included analysis sample has 20,000 cleaned tracks. The separate 12,000-track recommendation catalog is enriched with popular tracks and should not be treated as a representative sample. The preparation script creates these samples and the compact model with `random_state=42`.
 
-`scripts/prepare_demo_assets.py` cleans the local source and creates two samples: 20,000 randomly selected tracks for trend analysis and 12,000 tracks for recommendations (the 2,000 highest-popularity tracks plus 10,000 randomly sampled others). It fits an 80-tree Random Forest on a 75,000-row sample with `random_state=42`, and saves held-out metrics. The random analysis sample represents the cleaned source, not all music; the recommendation sample is enriched with popular tracks.
+**Rights are unresolved:** the accessible dataset page did not expose a license that could be independently verified. Spotify's current [Developer Policy](https://developer.spotify.com/policy) restricts training models on Spotify Content; whether and how it applies to this historical third-party dataset needs review. Do not assume permission to redistribute the derived samples or model or to deploy this project publicly. No license has yet been selected for this repository's original code.
 
-On the held-out random test split, the model has a mean absolute error of **11.85 popularity points** and an R² of **0.336**, compared with **15.25 MAE** for a training-mean baseline. On an artist-list group split, MAE is **11.94** versus **15.09** for the baseline, with R² **0.319**. Groups are complete artist-list strings, so an individual artist in different collaborations can appear on both sides. Neither split establishes performance on future releases or wholly unfamiliar artists.
+## Run locally
 
-The model estimates the popularity values observed in this dataset. It does **not** predict commercial success, establish causality, or incorporate lyrics, release date effects, playlisting, audience, artist history, or marketing.
-
-## Architecture
-
-```text
-app.py                         Streamlit interface
-src/spotify_audio_lab/core.py  Pure preprocessing, recommendation, and PCA functions
-scripts/prepare_demo_assets.py Reproducible demo-data and model build
-tests/test_core.py             Unit tests for numerical logic
-data/demo_tracks.csv           Generated, compact deployment data
-models/popularity_rf.joblib    Generated, compact deployment model
-```
-
-`app.py` is the single deployment entry point. It combines the exploratory analysis, content-based recommendation experience, and Random Forest prediction demonstration using the compact generated assets. `consumerapp.py` is a legacy, raw-data recommender prototype retained locally; it is not a deployment target and is excluded from version control. `site-recommender/` is a separate static prototype, not part of the Streamlit deployment.
-
-### Model contract and validation
-
-The deployed `models/popularity_rf.joblib` is the compact 80-tree Random Forest created by `scripts/prepare_demo_assets.py`, not the legacy root-level `spotify_popularity_rf.joblib`. It expects these ten numeric columns in this order: `danceability`, `energy`, `acousticness`, `valence`, `tempo`, `duration_min`, `speechiness`, `instrumentalness`, `liveness`, and `loudness`. The Streamlit app checks the saved model's feature names before generating an estimate. No scaler or encoder is used in this regression pipeline because the saved model is a tree ensemble operating on these raw numeric inputs; recommendation standardization is separate and uses only six audio features.
-
-The preparation script avoids direct target leakage by excluding popularity from the predictors and evaluates on a held-out split. Its random row split can still place highly related tracks in train and test, so it also reports an artist-list group split. The group is the full credited-artist string rather than an individual artist identifier; collaborations can therefore still cross that boundary. The notebook includes earlier exploratory/model-comparison work and is preserved as the research record; the app labels those separate results distinctly from the deployed model's metrics.
-
-## Local installation and run
-
-Use Python 3.14 for the pinned environment used to build the included model. The model artifact should be loaded only from a trusted source; joblib files can execute code when deserialized.
+The included model was built and tested with Python 3.14. Only load joblib artifacts from trusted sources: deserialization can execute code.
 
 ```bash
-python -m venv .venv
+python3.14 -m venv .venv
 source .venv/bin/activate  # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python scripts/prepare_demo_assets.py  # optional: regenerate assets; requires local tracks.csv
 PYTHONPATH=src pytest -q
-PYTHONPATH=src streamlit run app.py
+streamlit run app.py
 ```
 
-## Testing and validation
+The included compact data and model are enough to run the app; generating them again is optional and requires the raw track file. No API credentials are required. Album artwork uses optional cached Spotify oEmbed lookups, with a fallback when unavailable.
 
-`tests/test_core.py` checks duplicate removal and derived duration, recommendation ordering and boundary validation, single-item diversity, and PCA invariants (descending eigenvalues, explained variance summing to one, and projection shape). Run `PYTHONPATH=src pytest -q` before each release.
+## Repository structure
 
-## Deploying to Streamlit Community Cloud
+```text
+app.py                          Streamlit entry point and discovery/game views
+src/spotify_audio_lab/core.py   Cleaning, similarity, recommendations, and PCA
+src/spotify_audio_lab/presentation.py  Studio, research, and methodology views
+spotify_analysis.ipynb          Original research notebook
+scripts/prepare_demo_assets.py  Reproducible asset preparation and evaluation
+data/                           Compact analysis and recommendation samples
+models/                         Compact forest and saved evaluation metrics
+tests/                          Numerical and Streamlit interaction tests
+docs/images/                    Screenshot of the running app
+```
 
-1. Create a GitHub repository while keeping it private; do not upload raw `tracks.csv`, `artists.csv`, `dict_artists.json`, or the 3.1 GB legacy model.
-2. Run `python scripts/prepare_demo_assets.py` locally and verify that `data/demo_tracks.csv`, `models/popularity_rf.joblib`, and `models/model_metrics.json` are small enough for GitHub.
-3. Commit the source, generated demo assets, tests, and `requirements.txt`.
-4. In Streamlit Community Cloud, select the repository, branch, and `app.py` as the entry point. No secrets are required.
-5. Copy the resulting public URL into this README; take actual screenshots after the app is live.
+## Deploying
 
-## Limitations and future work
+After resolving the data and model-use rights, deploy the existing repository on [Streamlit Community Cloud](https://share.streamlit.io/). Select the `main` branch and `app.py`, and choose Python 3.14 under Advanced settings. No secrets are required. The app can be made public in its sharing settings while the GitHub repository remains private; notebook links to GitHub will still require repository access.
 
-- Evaluate a chronological split and a stricter individual-artist split to reduce leakage risk.
-- Add model cards, residual diagnostics, and confidence intervals/quantile estimates.
-- Compare content-based recommendations with collaborative-filtering approaches only if appropriate interaction data is licensed and available.
-- Extend the existing Streamlit smoke test to cover more interactions.
+## References
 
-## Academic references
-
-- Jolliffe, I. T., & Cadima, J. (2016). *Principal component analysis: a review and recent developments*. Philosophical Transactions of the Royal Society A, 374(2065). https://doi.org/10.1098/rsta.2015.0202
+- Jolliffe, I. T., & Cadima, J. (2016). [Principal component analysis: a review and recent developments](https://doi.org/10.1098/rsta.2015.0202).
 - scikit-learn documentation: [RandomForestRegressor](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestRegressor.html), [StandardScaler](https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.StandardScaler.html), and [cosine similarity](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.pairwise.cosine_similarity.html).
