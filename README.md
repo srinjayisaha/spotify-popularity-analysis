@@ -1,4 +1,4 @@
-# Spotify Audio Lab
+# Spotify Popularity Lab
 
 An analysis of Spotify track metadata, with an interactive app for exploring audio features, finding similar tracks, and estimating popularity with a Random Forest.
 
@@ -13,7 +13,8 @@ The project asks two questions: which tracks have similar audio features, and ho
 - Explore mean audio characteristics by release year and popularity threshold.
 - Search the demo catalog and recommend tracks using cosine similarity of six standardized audio features, with popularity weighting, filters, track links, and side-by-side audio comparisons.
 - Estimate the source dataset's popularity score from ten audio features with a reproducible Random Forest workflow.
-- Explain standardization, cosine similarity, covariance, eigenvectors, and PCA alongside the live calculations.
+- Explain standardization, cosine similarity, covariance, eigenvectors, and PCA alongside live calculations, including an interactive projection.
+- Compare a personal guess with the model in a five-round game and explore conditional model responses in Prediction Studio.
 
 ## Mathematical and statistical concepts
 
@@ -31,6 +32,8 @@ PCA is implemented directly with NumPy: compute covariance \(C\), solve \(Cv_k=\
 
 The local source is the [Spotify Tracks Dataset](https://www.kaggle.com/datasets/yamaerenay/spotify-dataset-19212020-600k-tracks), published by Yamac Eren Ay. The raw data is not versioned: `tracks.csv` is 106 MB. The dataset's license and Spotify's applicable terms could not be independently verified from the accessible source page; confirm rights to redistribute the derived samples and model before making this repository or app public.
 
+Download the original dataset from the Kaggle page and place `tracks.csv` in the repository root to regenerate the compact assets. The accessible Kaggle page did not expose a verifiable license. Spotify's current [Developer Terms](https://developer.spotify.com/terms) restrict using Spotify Content to train or ingest into machine-learning models; whether those terms apply to this historical third-party dataset requires review. Do not assume that a Kaggle download grants redistribution or model-use rights; resolve this before public deployment.
+
 `scripts/prepare_demo_assets.py` cleans the local source and creates two samples: 20,000 randomly selected tracks for trend analysis and 12,000 tracks for recommendations (the 2,000 highest-popularity tracks plus 10,000 randomly sampled others). It fits an 80-tree Random Forest on a 75,000-row sample with `random_state=42`, and saves held-out metrics. The random analysis sample represents the cleaned source, not all music; the recommendation sample is enriched with popular tracks.
 
 On the held-out random test split, the model has a mean absolute error of **11.85 popularity points** and an R² of **0.336**, compared with **15.25 MAE** for a training-mean baseline. On an artist-list group split, MAE is **11.94** versus **15.09** for the baseline, with R² **0.319**. Groups are complete artist-list strings, so an individual artist in different collaborations can appear on both sides. Neither split establishes performance on future releases or wholly unfamiliar artists.
@@ -47,6 +50,14 @@ tests/test_core.py             Unit tests for numerical logic
 data/demo_tracks.csv           Generated, compact deployment data
 models/popularity_rf.joblib    Generated, compact deployment model
 ```
+
+`app.py` is the single deployment entry point. It combines the exploratory analysis, content-based recommendation experience, and Random Forest prediction demonstration using the compact generated assets. `consumerapp.py` is a legacy, raw-data recommender prototype retained locally; it is not a deployment target and is excluded from version control. `site-recommender/` is a separate static prototype, not part of the Streamlit deployment.
+
+### Model contract and validation
+
+The deployed `models/popularity_rf.joblib` is the compact 80-tree Random Forest created by `scripts/prepare_demo_assets.py`, not the legacy root-level `spotify_popularity_rf.joblib`. It expects these ten numeric columns in this order: `danceability`, `energy`, `acousticness`, `valence`, `tempo`, `duration_min`, `speechiness`, `instrumentalness`, `liveness`, and `loudness`. The Streamlit app checks the saved model's feature names before generating an estimate. No scaler or encoder is used in this regression pipeline because the saved model is a tree ensemble operating on these raw numeric inputs; recommendation standardization is separate and uses only six audio features.
+
+The preparation script avoids direct target leakage by excluding popularity from the predictors and evaluates on a held-out split. Its random row split can still place highly related tracks in train and test, so it also reports an artist-list group split. The group is the full credited-artist string rather than an individual artist identifier; collaborations can therefore still cross that boundary. The notebook includes earlier exploratory/model-comparison work and is preserved as the research record; the app labels those separate results distinctly from the deployed model's metrics.
 
 ## Local installation and run
 
