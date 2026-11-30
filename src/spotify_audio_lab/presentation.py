@@ -5,6 +5,7 @@ import json
 import numpy as np
 import pandas as pd
 import plotly.express as px
+import plotly.graph_objects as go
 import streamlit as st
 from sklearn.preprocessing import StandardScaler
 
@@ -154,6 +155,26 @@ def research(tracks, load_tracks, load_model, scale_catalog, chart, artist_name,
     st.markdown("**In this story** · [The dataset](#01-understanding-the-dataset) · [Music over time](#02-how-has-music-changed-over-time) · [Relationships](#03-which-characteristics-move-together) · [PCA](#04-can-we-reduce-the-complexity-of-sound) · [Prediction](#05-what-predicts-popularity) · [Limitations](#06-what-can-the-model-not-explain)")
     if True:
         st.header("01 / Understanding the dataset")
+        st.subheader("Popularity is unevenly distributed")
+        st.write("Half of the tracks in this research sample have a recorded popularity score at or below the median.")
+        zero_count = int(data.popularity.eq(0).sum())
+        total = len(data)
+        median = float(data.popularity.median())
+        first, second = st.columns(2)
+        first.metric("Median popularity score", f"{median:g} / 100")
+        second.metric("Tracks with a score of zero", f"{zero_count / total:.1%}")
+        left, right = st.columns([1, 1], vertical_alignment="center")
+        with left:
+            ring = go.Figure(go.Pie(labels=["Zero score", "Above zero"], values=[zero_count, total - zero_count], hole=.75, sort=False, marker=dict(colors=[GREEN, "#303630"]), textinfo="none", hovertemplate="%{label}: %{value:,} tracks (%{percent})<extra></extra>"))
+            ring.add_annotation(text=f"<b>{zero_count:,}</b><br>zero-score tracks", x=.5, y=.5, xref="paper", yref="paper", showarrow=False, font=dict(size=21, color="#F4F5F4"))
+            ring.update_layout(showlegend=False, margin=dict(l=5, r=5, t=5, b=5))
+            chart(ring, 280)
+        with right:
+            st.subheader("Understanding the sample")
+            st.write(f"{zero_count:,} of {total:,} sampled tracks have a recorded score of zero. That concentration is worth investigating when evaluating prediction errors.")
+            st.caption("The score reflects the dataset snapshot. A zero does not tell us why the score was recorded as zero.")
+        st.caption("Recorded popularity scale · 0 to 100")
+        st.progress(float(np.clip(median / 100, 0, 1)), text=f"Sample median: {median:g}")
         st.write("The notebook studies danceability, energy, acousticness, valence and duration. The modeling workflow adds tempo, loudness, speechiness, instrumentalness and liveness.")
         counts = data.groupby("popularity").size().reset_index(name="Tracks")
         fig = px.bar(counts, x="popularity", y="Tracks", color_discrete_sequence=[BLUE], labels={"popularity": "Recorded popularity (0–100)"}, title="Recorded popularity in the analysis sample")
@@ -302,15 +323,22 @@ def methodology(tracks, load_tracks, load_model, scale_catalog, chart, artist_na
         st.write("Here y is recorded popularity, ŷ is a prediction, and ȳ is the test-set mean. An absolute error of 10 means a prediction misses the recorded score by 10 points. RMSE gives larger errors more weight. Held-out observations test generalization beyond fitting data.")
         st.caption("The deployed artifact's saved metrics include random and artist-list held-out MAE and R², but not RMSE or individual predictions. The notebook additionally reports three-fold cross-validation for its separate models.")
     if True:
-        st.header("Finding similar tracks")
+        st.header("When do two songs sound alike?")
+        st.write("Cosine similarity measures how closely two feature vectors point in the same direction. Move the angle to see how their alignment changes.")
         angle = st.slider("Angle between two illustrative vectors", 0, 180, 45)
         radians = np.deg2rad(angle)
         fig = px.scatter(x=[0], y=[0], labels={"x": "First dimension", "y": "Second dimension"}, title="Two unit vectors")
-        fig.add_scatter(x=[0, 1], y=[0, 0], mode="lines+markers", line=dict(color=BLUE, width=4), name="Vector A")
-        fig.add_scatter(x=[0, np.cos(radians)], y=[0, np.sin(radians)], mode="lines+markers", line=dict(color=AMBER, width=4), name="Vector B")
+        fig.add_scatter(x=[0, 1], y=[0, 0], mode="lines+markers+text", text=["", "A"], textposition="top center", line=dict(color=GREEN, width=4), name="Vector A")
+        fig.add_scatter(x=[0, np.cos(radians)], y=[0, np.sin(radians)], mode="lines+markers+text", text=["", "B"], textposition="top center", line=dict(color=BLUE, width=4), name="Vector B")
+        arc = np.linspace(0, radians, 40)
+        fig.add_scatter(x=.25*np.cos(arc), y=.25*np.sin(arc), mode="lines", line=dict(color=AMBER, width=3), name="Angle")
         fig.update_xaxes(range=[-1.2, 1.2]); fig.update_yaxes(range=[-1.2, 1.2], scaleanchor="x", scaleratio=1)
-        chart(fig, 280)
-        st.caption(f"Illustrative vectors: cos({angle}°) = {np.cos(radians):.2f}. The recommendation engine uses six-dimensional standardized track vectors.")
+        chart(fig, 330)
+        similarity = float(np.cos(radians))
+        a, b = st.columns(2)
+        a.metric("Cosine similarity", f"{similarity:.3f}")
+        b.metric("Direction", "Same" if angle == 0 else "Opposite" if angle == 180 else "Perpendicular" if angle == 90 else "Acute angle" if angle < 90 else "Obtuse angle")
+        st.caption("Illustrative two-dimensional unit vectors. In the recommendation engine, each track is a six-dimensional standardized audio-feature vector, not a physical direction.")
         st.latex(r"\cos(\theta)=\frac{x^\top y}{\|x\|\,\|y\|},\qquad s=\alpha\cos(\theta)+(1-\alpha)\frac{p}{100}")
         st.write("The dot product and vector lengths compare directions of standardized six-feature vectors. The ranking blends this similarity with recorded popularity p; α controls the trade-off. Similar sounds may have very different audiences and popularity scores.")
         st.caption("The blended score is a ranking value, not a probability or percentage.")

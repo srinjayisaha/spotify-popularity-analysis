@@ -53,6 +53,12 @@ def test_research_and_methodology_render() -> None:
         next(button for button in app.button if button.label == page).click().run(timeout=30)
         assert not app.exception
         assert len(app.header) >= 6
+        if page == "Research":
+            assert next(metric.value for metric in app.metric if metric.label == "Median popularity score") == "27 / 100"
+            assert next(metric.value for metric in app.metric if metric.label == "Tracks with a score of zero") == "7.7%"
+        else:
+            next(slider for slider in app.slider if slider.label == "Angle between two illustrative vectors").set_value(90).run(timeout=30)
+            assert next(metric.value for metric in app.metric if metric.label == "Cosine similarity") == "0.000"
 
 
 def test_game_reveals_once_and_advances() -> None:
