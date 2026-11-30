@@ -11,6 +11,8 @@ from sklearn.preprocessing import StandardScaler
 from spotify_audio_lab.core import PREDICTION_FEATURES, RECOMMENDATION_FEATURES
 
 GREEN = "#1ED760"
+BLUE = "#8AB4F8"
+AMBER = "#E7B66B"
 PROFILE = ["danceability", "energy", "valence", "acousticness", "instrumentalness"]
 HELP = {
     "danceability": "How suitable the track is for dancing, based on rhythm and beat.",
@@ -21,6 +23,13 @@ HELP = {
     "duration_min": "Track duration in minutes.",
 }
 BOUNDS = {"tempo": (30., 250.), "loudness": (-60., 0.), "duration_min": (.25, 20.)}
+ENDPOINTS = {
+    "danceability": ("Less danceable", "More danceable"), "energy": ("Calm", "Intense"),
+    "valence": ("Less positive", "More positive"), "acousticness": ("Less acoustic", "More acoustic"),
+    "instrumentalness": ("More likely vocals", "More likely instrumental"), "speechiness": ("Less speech", "More speech"),
+    "liveness": ("Less likely live", "More likely live"), "tempo": ("Slower", "Faster"),
+    "loudness": ("Quieter", "Louder"), "duration_min": ("Shorter", "Longer"),
+}
 
 
 def studio(tracks, load_tracks, load_model, scale_catalog, chart, artist_name, root):
@@ -43,14 +52,19 @@ def studio(tracks, load_tracks, load_model, scale_catalog, chart, artist_name, r
     else:
         st.caption("Start with medians from the random analysis sample and adjust them to make your own profile.")
     st.subheader("01 / Create your audio profile")
-    with st.form("prediction_form"):
+    with st.container():
         values = {}
         def control(feature):
             raw = float(reference[feature].median() if source is None else source[feature])
             lo, hi = BOUNDS.get(feature, (0., 1.))
             default = float(np.clip(raw, lo, hi))
             label = {"tempo": "Tempo (BPM)", "loudness": "Loudness (dB)", "duration_min": "Duration (minutes)"}.get(feature, feature.capitalize())
-            values[feature] = st.slider(label, lo, hi, default, .01 if feature not in BOUNDS else (.1 if feature == "duration_min" else .5), key=f"{preset}_{feature}", help=HELP[feature])
+            st.markdown(f"**{label}**")
+            st.caption(HELP[feature])
+            values[feature] = st.slider(label, lo, hi, default, .01 if feature not in BOUNDS else (.1 if feature == "duration_min" else .5), key=f"{preset}_{feature}", label_visibility="collapsed")
+            st.progress(float((values[feature] - lo) / (hi - lo)))
+            low, high = ENDPOINTS[feature]
+            st.caption(f"{low}  ·  {lo:g} — {hi:g}  ·  {high}")
         left, right = st.columns(2, gap="large")
         with left:
             st.markdown("**Rhythm**")
@@ -65,7 +79,14 @@ def studio(tracks, load_tracks, load_model, scale_catalog, chart, artist_name, r
         with st.expander("Advanced controls"):
             st.caption("These remaining model inputs have sensible defaults; adjust them if you wish.")
             for f in ("speechiness", "liveness", "duration_min"): control(f)
-        submitted = st.form_submit_button("Generate prediction", type="primary")
+        submitted = st.button("Generate prediction", type="primary")
+    with st.expander("Hear examples from the catalog"):
+        example_feature = st.selectbox("Compare examples by", PROFILE, format_func=str.capitalize)
+        valid_examples = eligible[(eligible[example_feature] >= 0) & (eligible[example_feature] <= 1)].sort_values(example_feature)
+        for label, row in [("Lower", valid_examples.iloc[0]), ("Higher", valid_examples.iloc[-1])]:
+            st.write(f"{label}: **{row['name']}** — {artist_name(row['artists'])} · {example_feature} {row[example_feature]:.2f}")
+            if pd.notna(row.get("id")):
+                st.link_button(f"Listen to {label.lower()} example", f"https://open.spotify.com/track/{row['id']}")
     if submitted:
         st.session_state.studio_values = values.copy()
         for key in list(st.session_state):
@@ -83,9 +104,14 @@ def studio(tracks, load_tracks, load_model, scale_catalog, chart, artist_name, r
     b.metric("Recorded popularity median", f"{reference['popularity'].median():.0f} / 100")
     percentile = (reference.popularity < original).mean() * 100
     st.caption(f"The estimate is higher than {percentile:.0f}% of recorded scores in the {len(reference):,}-track random analysis sample. This compares a prediction to observations, not a probability or confidence interval.")
+    distribution = px.histogram(reference, x="popularity", nbins=20, color_discrete_sequence=[BLUE], labels={"popularity": "Recorded popularity (0–100)", "count": "Tracks"}, title="Your estimate among recorded scores")
+    distribution.add_vline(x=original, line_color=AMBER, line_width=3, annotation_text=f"Estimate {original:.1f}")
+    distribution.update_xaxes(range=[0, 100], dtick=20)
+    chart(distribution, 260)
     comp = pd.DataFrame([{"Feature": f.capitalize(), "Value": val, "Profile": label} for f in PROFILE for label, val in [("Your profile", baseline[f]), ("Sample median", reference[f].median())]])
-    chart(px.bar(comp, x="Value", y="Feature", color="Profile", orientation="h", barmode="group", range_x=[0, 1], color_discrete_sequence=[GREEN, "#8D9BA6"], title="Your profile and the sample median"), 290)
-    st.caption("This estimates a historical dataset score, not future success. Held-out MAE is about 11.8 points; no prediction interval is available.")
+    chart(px.scatter(comp, x="Value", y="Feature", color="Profile", range_x=[0, 1], color_discrete_sequence=[GREEN, BLUE], title="Your profile and the sample median", labels={"Value": "Normalized audio feature (0–1)", "Feature": ""}), 290)
+    with st.expander("How reliable is this estimate?"):
+        st.write("The deployed model's held-out mean absolute error is 11.85 points, compared with 15.25 for the training-mean baseline. This is an average, not an error bound for an individual song. No prediction interval is available.")
     st.subheader("03 / What would happen if you changed the sound?")
     st.write("This experiment shows how the model responds when one feature changes and the others remain fixed. It does not establish that changing this feature would cause a song to become more popular.")
     feature = st.selectbox("Choose one characteristic", list(PREDICTION_FEATURES), format_func=lambda f: f.replace("_", " ").capitalize())
@@ -108,8 +134,9 @@ def studio(tracks, load_tracks, load_model, scale_catalog, chart, artist_name, r
     curve = pd.DataFrame({"Feature value": grid, "Predicted popularity": model.predict(scenarios)})
     fig = px.line(curve, x="Feature value", y="Predicted popularity", color_discrete_sequence=[GREEN], title="Model response with other inputs fixed")
     fig.update_traces(line_shape="hv")
-    fig.add_scatter(x=[current, modified_value], y=[original, changed], mode="markers", text=["Profile A", "Profile B"], marker=dict(size=11, color=["#F5F5F5", GREEN]), name="Profiles A and B")
-    fig.update_yaxes(range=[0, 100]); chart(fig)
+    fig.add_scatter(x=[current, modified_value], y=[original, changed], mode="markers", marker=dict(size=12, color=[BLUE, AMBER]), text=["Original profile", "Modified profile"], hovertemplate="%{text}<br>Feature: %{x:.2f}<br>Prediction: %{y:.1f}<extra></extra>", name="Profiles A and B")
+    fig.update_yaxes(range=[0, 100], dtick=20); chart(fig)
+    st.caption("The line connects 101 evaluated values as steps; the forest may also change between sampled values. Markers are exact model predictions.")
     with st.expander("Compare all profile values"):
         st.dataframe(pd.DataFrame({"Profile A": baseline, "Profile B": modified, "Difference": {f: modified[f] - baseline[f] for f in PREDICTION_FEATURES}}))
 
@@ -124,32 +151,39 @@ def research(tracks, load_tracks, load_model, scale_catalog, chart, artist_name,
         st.error(f"Research assets could not be loaded: {error}"); return
     st.caption(f"The source tracks file has 586,672 records. This page explores a random sample of {len(data):,} cleaned tracks; each row represents a track. Popularity is a recorded 0–100 Spotify score, not a measure of artistic quality.")
     chapters = ["The dataset", "Music over time", "Relationships in sound", "Reducing complexity", "Predicting popularity", "What is missing"]
-    section = st.selectbox("Research chapters", chapters)
-    if section == chapters[0]:
+    st.markdown("**In this story** · [The dataset](#01-understanding-the-dataset) · [Music over time](#02-how-has-music-changed-over-time) · [Relationships](#03-which-characteristics-move-together) · [PCA](#04-can-we-reduce-the-complexity-of-sound) · [Prediction](#05-what-predicts-popularity) · [Limitations](#06-what-can-the-model-not-explain)")
+    if True:
         st.header("01 / Understanding the dataset")
         st.write("The notebook studies danceability, energy, acousticness, valence and duration. The modeling workflow adds tempo, loudness, speechiness, instrumentalness and liveness.")
         counts = data.groupby("popularity").size().reset_index(name="Tracks")
-        chart(px.bar(counts, x="popularity", y="Tracks", color_discrete_sequence=[GREEN], labels={"popularity": "Recorded popularity (0–100)"}, title="Popularity in the analysis sample"))
+        fig = px.bar(counts, x="popularity", y="Tracks", color_discrete_sequence=[BLUE], labels={"popularity": "Recorded popularity (0–100)"}, title="Recorded popularity in the analysis sample")
+        fig.update_xaxes(range=[0, 100], dtick=20)
+        fig.add_vline(x=float(data.popularity.median()), line_dash="dash", line_color=AMBER, annotation_text=f"Median {data.popularity.median():.0f}", annotation_position="top right")
+        fig.add_annotation(x=0, y=int((data.popularity == 0).sum()), text=f"{(data.popularity == 0).sum():,} zero scores", showarrow=True, ax=80, ay=-25)
+        chart(fig)
         st.write(f"The sample median is **{data.popularity.median():.0f}**; {int((data.popularity == 0).sum()):,} of {len(data):,} tracks have a recorded score of zero.")
         st.caption("Preparation removes duplicate title–artist pairs and records missing key audio values; date parsing can leave years missing. A historical catalog is not a representative sample of all music or current listening.")
-    elif section == chapters[1]:
+    if True:
         st.header("02 / How has music changed over time?")
         feature = st.selectbox("Audio characteristic", ["danceability", "energy", "acousticness", "valence"], format_func=str.capitalize)
         threshold = st.slider("Popular-track threshold", 0, 100, 70)
         dated = data[data.year.notna()].copy(); dated["Decade"] = (dated.year // 10 * 10).astype(int)
         groups = []
         for label, subset in [("All tracks", dated), (f"Popularity ≥ {threshold}", dated[dated.popularity >= threshold])]:
-            frame = subset.groupby("Decade", as_index=False).agg(Mean=(feature, "mean"), Tracks=(feature, "count")); frame["Group"] = label; groups.append(frame)
+            frame = subset.groupby("Decade").agg(Mean=(feature, "mean"), Tracks=(feature, "count"))
+            if not frame.empty:
+                frame = frame.reindex(range(int(dated.Decade.min()), int(dated.Decade.max()) + 10, 10)).rename_axis("Decade").reset_index()
+            frame["Group"] = label; groups.append(frame)
         trend = pd.concat(groups)
-        chart(px.line(trend, x="Decade", y="Mean", color="Group", markers=True, hover_data=["Tracks"], color_discrete_sequence=["#A1A9A2", GREEN], title=f"Mean {feature} by release decade"))
+        chart(px.line(trend, x="Decade", y="Mean", color="Group", markers=True, hover_data=["Tracks"], color_discrete_sequence=[BLUE, AMBER], title=f"Mean {feature} by release decade"))
         st.caption("Hover for counts. The popular subset is included in all tracks. Small groups and changing catalog composition can make apparent trends unstable; this is not a complete history of music.")
-    elif section == chapters[2]:
+    if True:
         st.header("03 / Which characteristics move together?")
         corr = data[list(RECOMMENDATION_FEATURES)].corr()
         chart(px.imshow(corr, zmin=-1, zmax=1, color_continuous_scale="RdBu", title="Pearson correlations in the analysis sample"), 430)
         st.write(f"Energy and acousticness have a correlation of **{corr.loc['energy', 'acousticness']:.2f}** in this sample. A negative value means they tend to move in opposite directions; it does not establish causation.")
         st.caption("Correlated inputs complicate interpretation of regression coefficients and motivate examining lower-dimensional structure.")
-    elif section == chapters[3]:
+    if True:
         st.header("04 / Can we reduce the complexity of sound?")
         z = StandardScaler().fit_transform(data.loc[:, list(RECOMMENDATION_FEATURES)])
         cov = np.cov(z, rowvar=False); vals, vecs = np.linalg.eigh(cov); order = np.argsort(vals)[::-1]; vals, vecs = vals[order], vecs[:, order]; ratio = vals / vals.sum()
@@ -162,7 +196,7 @@ def research(tracks, load_tracks, load_model, scale_catalog, chart, artist_name,
             projected = z @ vecs[:, :2]; n = min(2000, len(data))
             chart(px.scatter(x=projected[:n,0], y=projected[:n,1], labels={"x":"PC1", "y":"PC2"}, opacity=.45, color_discrete_sequence=[GREEN], title="First 2,000 sampled tracks"))
         st.caption("PCA here is exploratory and is not part of the deployed prediction model.")
-    elif section == chapters[4]:
+    if True:
         st.header("05 / What predicts popularity?")
         st.write("On the deployed model's random held-out test, the 80-tree forest improves on predicting the training mean for every track.")
         a,b,c = st.columns(3); a.metric("Forest MAE", f"{metrics['mae']:.2f}"); b.metric("Baseline MAE", f"{metrics['baseline_mae']:.2f}"); c.metric("Forest R²", f"{metrics['r2']:.3f}")
@@ -173,7 +207,7 @@ def research(tracks, load_tracks, load_model, scale_catalog, chart, artist_name,
             st.dataframe(notebook, hide_index=True, column_config={k: st.column_config.NumberColumn(format="%.3f") for k in ("MAE", "RMSE", "R²")})
             st.caption("Values are transcribed from the saved output of notebook cell 132, not results for the deployed model.")
         st.caption("Individual held-out predictions and deployed-model RMSE were not saved with the artifact, so residual plots and a same-split linear comparison are not shown.")
-    else:
+    if True:
         st.header("06 / What can the model not explain?")
         st.write("Artist recognition, promotion, playlist placement, release timing and audience behavior may matter but are not modeled. Popularity changes over time, and the catalog is not a random sample of all music.")
         st.write("A useful next question: how well does the model predict later releases or tracks by entirely unseen artists? The existing artist-list split does not prevent individual collaborators crossing the split.")
@@ -184,29 +218,37 @@ def methodology(tracks, load_tracks, load_model, scale_catalog, chart, artist_na
     st.title("Methodology")
     st.write("How the measurements become a model — and what the mathematics tells us.")
     st.caption("DATA → STANDARDIZATION → COVARIANCE → PCA → REGRESSION → EVALUATION")
-    modules = ["Data preparation", "Standardization", "Covariance", "Principal components", "Linear regression", "Random forest", "Evaluation", "Recommendation mathematics", "Sensitivity and interpretation"]
-    module = st.selectbox("Explore a method", modules)
+    st.markdown("**Learning pathway** · [Prepare the data](#from-records-to-feature-vectors) · [Geometry of sound](#putting-features-on-comparable-scales) · [Predictive models](#linear-regression) · [Evaluation](#testing-predictions)")
     features = list(RECOMMENDATION_FEATURES)
-    if module == modules[0]:
+    if True:
         st.header("From records to feature vectors")
         st.write("The preparation script removes duplicate title–artist pairs and rows missing key audio values, parses dates and converts duration from milliseconds to minutes. The prediction target is the existing popularity score; it is excluded from the ten predictors.")
         st.dataframe(tracks.loc[:2, ["name", "duration_ms", "duration_min", "danceability", "energy", "popularity"]], hide_index=True)
         st.caption("The 75,000-track modeling sample is split 80/20. The model uses raw numeric values; model inputs missing any prediction feature are dropped. This prevents direct target inclusion, but related recordings can cross the random split.")
-    elif module == modules[1]:
+    if True:
         st.header("Putting features on comparable scales")
         st.latex(r"z_{ij} = \frac{x_{ij}-\mu_j}{\sigma_j}")
         st.write("For feature j, subtract the catalog mean μ and divide by its standard deviation σ. Without this, tempo in BPM can dominate danceability on a 0–1 scale. Standardization supports cosine similarity and PCA; the forest uses unscaled values.")
         sample = tracks.loc[:2, features]; z = StandardScaler().fit_transform(tracks[features])
+        feature = st.selectbox("Inspect a feature", features, format_func=str.capitalize)
+        index = features.index(feature)
+        values = pd.DataFrame({"Raw measurement": tracks[feature].to_numpy(), "Standard deviations from mean": z[:, index]})
+        st.caption(f"{feature.capitalize()} in the recommendation sample: mean {tracks[feature].mean():.2f}, population standard deviation {tracks[feature].std(ddof=0):.2f}.")
+        a, b = st.columns(2)
+        with a:
+            chart(px.histogram(values, x="Raw measurement", nbins=30, color_discrete_sequence=[BLUE], title="Before standardization", labels={"count": "Tracks"}), 260)
+        with b:
+            chart(px.histogram(values, x="Standard deviations from mean", nbins=30, color_discrete_sequence=[AMBER], title="After standardization", labels={"count": "Tracks"}), 260)
         st.dataframe(pd.concat({"Raw": sample.reset_index(drop=True), "Standardized": pd.DataFrame(z[:3], columns=features)}, axis=1))
         st.caption("The recommendation sample supplies its own means and scales; this example is not the prediction model's training preprocessing.")
-    elif module == modules[2]:
+    if True:
         st.header("Covariance as a matrix")
         z = scale_catalog(tracks); cov = np.cov(z, rowvar=False)
         st.latex(r"Z\in\mathbb{R}^{n\times p},\qquad C=\frac{Z^\top Z}{n-1}")
         st.write(f"Here Z has {len(tracks):,} rows (tracks) and {len(features)} columns (features). C is symmetric because covariance is unchanged when the two features are swapped. Its diagonal holds variances; off-diagonal entries describe joint variation.")
         st.dataframe(pd.DataFrame(cov, index=features, columns=features))
         st.caption("Computed from the deployed recommendation sample; the notebook also performs this calculation on its own recommendation data.")
-    elif module == modules[3]:
+    if True:
         st.header("Principal components")
         st.subheader("Finding the direction of greatest variance")
         st.write("Energy and acousticness vary together. Rotate a line through their standardized values to see how much of their combined variation a single direction captures.")
@@ -219,6 +261,9 @@ def methodology(tracks, load_tracks, load_model, scale_catalog, chart, artist_na
         plot = px.scatter(x=subset[:, 0], y=subset[:, 1], opacity=.45, color_discrete_sequence=[GREEN], labels={"x": "Energy (standardized)", "y": "Acousticness (standardized)"}, title="A projection direction in audio-feature space")
         extent = 3.5
         plot.add_scatter(x=[-extent * direction[0], extent * direction[0]], y=[-extent * direction[1], extent * direction[1]], mode="lines", line=dict(color=GREEN, width=4), name="Selected direction")
+        _, pair_vectors = np.linalg.eigh(pair_cov)
+        principal = pair_vectors[:, -1]
+        plot.add_scatter(x=[-extent * principal[0], extent * principal[0]], y=[-extent * principal[1], extent * principal[1]], mode="lines", line=dict(color=AMBER, width=2, dash="dash"), name="First principal component")
         plot.update_xaxes(range=[-extent, extent], constrain="domain")
         plot.update_yaxes(range=[-extent, extent], scaleanchor="x", scaleratio=1)
         chart(plot, 400)
@@ -229,26 +274,47 @@ def methodology(tracks, load_tracks, load_model, scale_catalog, chart, artist_na
         z = scale_catalog(tracks); vals = np.linalg.eigvalsh(np.cov(z, rowvar=False))[::-1]; ratios = vals / vals.sum()
         chart(px.bar(x=[f"PC{i+1}" for i in range(len(vals))], y=ratios*100, labels={"x":"Component", "y":"Variance explained (%)"}, color_discrete_sequence=[GREEN], title="Variance captured by each component"))
         st.caption("This exploratory PCA uses the recommendation sample. It is not an input to the deployed forest.")
-    elif module == modules[4]:
+    if True:
         st.header("Linear regression")
+        st.write("Move the line to see how its errors change. Each point is a real track from the demo sample; this two-variable example illustrates the idea behind the notebook's multivariable regression.")
+        sample = tracks.sample(n=min(100, len(tracks)), random_state=42)
+        x = sample["danceability"].to_numpy(); y = sample["popularity"].to_numpy()
+        slope = st.slider("Line slope", -100, 100, 20)
+        intercept = st.slider("Line intercept", 0, 100, 30)
+        fitted_slope, fitted_intercept = np.polyfit(x, y, 1)
+        fig = px.scatter(x=x, y=y, labels={"x": "Danceability (0–1)", "y": "Recorded popularity (0–100)"}, opacity=.5, color_discrete_sequence=[BLUE], title="A line through observed tracks")
+        for xi, yi in zip(x[:25], y[:25]):
+            fig.add_scatter(x=[xi, xi], y=[yi, intercept + slope * xi], mode="lines", line=dict(color=AMBER, width=1), showlegend=False, hoverinfo="skip")
+        fig.add_scatter(x=[0, 1], y=[intercept, intercept + slope], mode="lines", line=dict(color=GREEN), name="Your line")
+        fig.add_scatter(x=[0, 1], y=[fitted_intercept, fitted_intercept + fitted_slope], mode="lines", line=dict(color=AMBER, dash="dash"), name="Least squares")
+        fig.update_yaxes(range=[0, 100]); chart(fig, 380)
+        st.caption(f"Your line's sum of squared errors across 100 sampled tracks: {np.sum((y - (intercept + slope*x))**2):,.0f}. Vertical residuals are shown for the first 25 points; the fitted line minimizes squared errors across all points.")
         st.latex(r"\hat{y}=X\beta,\qquad \hat{\beta}=\arg\min_{\beta}\sum_i (y_i-x_i^\top\beta)^2")
         st.write("A column of ones in X supplies the intercept; β contains coefficients. Least squares chooses coefficients that minimize squared residuals, the differences between observed and predicted popularity. Geometrically, fitted values are a projection onto the span of X.")
         st.caption("The notebook compares standardized linear and Ridge models. Correlated features can make individual coefficients unstable, and a linear form cannot capture every interaction.")
-    elif module == modules[5]:
+    if True:
         st.header("Random forest regression")
         st.write("A tree partitions feature space into regions and predicts from training observations in each leaf. The forest averages 80 trees trained on bootstrap samples; averaging can reduce variance and capture nonlinear interactions.")
         st.caption("The deployed estimator uses max_features=1.0, so all features are considered at each split; randomness also comes from bootstrapping. The notebook's 100-tree model is a different artifact.")
-    elif module == modules[6]:
+    if True:
         st.header("Testing predictions")
         st.latex(r"\mathrm{MAE}=\frac{1}{n}\sum_i|y_i-\hat y_i|,\quad \mathrm{RMSE}=\sqrt{\frac{1}{n}\sum_i(y_i-\hat y_i)^2},\quad R^2=1-\frac{\sum_i(y_i-\hat y_i)^2}{\sum_i(y_i-\bar y)^2}")
         st.write("Here y is recorded popularity, ŷ is a prediction, and ȳ is the test-set mean. An absolute error of 10 means a prediction misses the recorded score by 10 points. RMSE gives larger errors more weight. Held-out observations test generalization beyond fitting data.")
         st.caption("The deployed artifact's saved metrics include random and artist-list held-out MAE and R², but not RMSE or individual predictions. The notebook additionally reports three-fold cross-validation for its separate models.")
-    elif module == modules[7]:
+    if True:
         st.header("Finding similar tracks")
+        angle = st.slider("Angle between two illustrative vectors", 0, 180, 45)
+        radians = np.deg2rad(angle)
+        fig = px.scatter(x=[0], y=[0], labels={"x": "First dimension", "y": "Second dimension"}, title="Two unit vectors")
+        fig.add_scatter(x=[0, 1], y=[0, 0], mode="lines+markers", line=dict(color=BLUE, width=4), name="Vector A")
+        fig.add_scatter(x=[0, np.cos(radians)], y=[0, np.sin(radians)], mode="lines+markers", line=dict(color=AMBER, width=4), name="Vector B")
+        fig.update_xaxes(range=[-1.2, 1.2]); fig.update_yaxes(range=[-1.2, 1.2], scaleanchor="x", scaleratio=1)
+        chart(fig, 280)
+        st.caption(f"Illustrative vectors: cos({angle}°) = {np.cos(radians):.2f}. The recommendation engine uses six-dimensional standardized track vectors.")
         st.latex(r"\cos(\theta)=\frac{x^\top y}{\|x\|\,\|y\|},\qquad s=\alpha\cos(\theta)+(1-\alpha)\frac{p}{100}")
         st.write("The dot product and vector lengths compare directions of standardized six-feature vectors. The ranking blends this similarity with recorded popularity p; α controls the trade-off. Similar sounds may have very different audiences and popularity scores.")
         st.caption("The blended score is a ranking value, not a probability or percentage.")
-    else:
+    if True:
         st.header("What the what-if experiment means")
         st.write("The studio varies one input for one profile while fixing all others: an individual conditional response. A partial dependence plot would instead average responses across many profiles; it is not implemented here.")
         st.write("Global impurity-based forest importance summarizes split use across the model; it does not attribute an individual prediction. Neither feature importance nor a what-if curve establishes causation, and fixed combinations can be rare in real music.")

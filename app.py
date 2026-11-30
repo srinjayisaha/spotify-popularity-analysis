@@ -20,11 +20,11 @@ from spotify_audio_lab.core import PREDICTION_FEATURES, RECOMMENDATION_FEATURES,
 
 st.set_page_config(page_title="Spotify Popularity Lab", layout="wide")
 st.markdown("""<style>
-@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap');
 .block-container {max-width: 1200px; padding-top: 2.5rem; padding-bottom: 4rem;}
-p, label, button p, [data-testid="stMarkdownContainer"] {font-family: 'Manrope', 'Avenir Next', sans-serif;}
-h1, h2, h3 {font-family: 'Manrope', 'Avenir Next', sans-serif; font-weight: 600; letter-spacing: -.025em;}
-div[data-testid="stMetricValue"] {font-family: 'Manrope', 'Avenir Next', sans-serif; font-size: 2.6rem;}
+p, label, button p, [data-testid="stMarkdownContainer"] {font-family: 'DM Sans', 'Avenir Next', sans-serif;}
+h1, h2, h3 {font-family: 'DM Sans', 'Avenir Next', sans-serif; font-weight: 600; letter-spacing: -.02em;}
+div[data-testid="stMetricValue"] {font-family: 'DM Sans', 'Avenir Next', sans-serif; font-size: 2.6rem;}
 [data-testid="stSidebar"] {background: #181818;}
 [data-testid="stSidebar"] button {justify-content: flex-start; min-height: 2.35rem;}
 [data-testid="stSidebar"] button p {text-align: left; width: 100%;}
@@ -79,9 +79,9 @@ def show_artwork(row: pd.Series, width: int = 180) -> None:
         st.markdown("♪  **AUDIO / PROFILE**")
 
 def chart(fig, height=320):
-    fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(color="#F5F5F5", size=13), margin=dict(l=10, r=10, t=35, b=10), height=height, legend_title_text="")
-    fig.update_xaxes(gridcolor="#2C2F35", zeroline=False)
-    fig.update_yaxes(gridcolor="#2C2F35", zeroline=False)
+    fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(family="DM Sans, sans-serif", color="#F4F5F4", size=13), margin=dict(l=15, r=20, t=55, b=20), height=height, legend_title_text="", hoverlabel=dict(bgcolor="#202420"))
+    fig.update_xaxes(showgrid=False, zeroline=False, automargin=True)
+    fig.update_yaxes(gridcolor="#303630", zeroline=False, automargin=True)
     st.plotly_chart(fig, width="stretch", config={"displaylogo": False})
 
 try:

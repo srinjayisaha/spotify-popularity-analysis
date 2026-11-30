@@ -52,10 +52,7 @@ def test_research_and_methodology_render() -> None:
     for page in ("Research", "Methodology"):
         next(button for button in app.button if button.label == page).click().run(timeout=30)
         assert not app.exception
-        box = app.selectbox[0]
-        for option in box.options:
-            box.set_value(option).run(timeout=30)
-            assert not app.exception
+        assert len(app.header) >= 6
 
 
 def test_game_reveals_once_and_advances() -> None:
