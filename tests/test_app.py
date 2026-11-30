@@ -68,8 +68,9 @@ def test_game_reveals_once_and_advances() -> None:
     app = AppTest.from_file(Path(__file__).parents[1] / "app.py", default_timeout=30).run()
     next(button for button in app.button if button.label == "Play").click().run(timeout=30)
     for round_number in range(5):
-        next(button for button in app.button if button.label == "Reveal score").click().run(timeout=30)
+        next(button for button in app.button if button.label == "Lock in my guess").click().run(timeout=30)
         assert not app.exception
         assert len(app.session_state.game["results"]) == round_number + 1
-        next(button for button in app.button if button.label == "Next round").click().run(timeout=30)
+        assert not any(button.label == "Lock in my guess" for button in app.button)
+        next(button for button in app.button if button.label == ("See final results" if round_number == 4 else "Next track")).click().run(timeout=30)
     assert app.session_state.game["round"] == 5

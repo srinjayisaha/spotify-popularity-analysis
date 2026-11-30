@@ -177,55 +177,79 @@ if page == "Discover":
 
 elif page == "Play":
     st.title("Human vs. machine")
-    st.write("Guess the recorded popularity of five tracks and compare your error with the model's.")
-    st.caption("Illustrative comparison: the tracks' membership in the model's training or test set is unknown. This game is not an independent evaluation.")
+    st.write("Five songs. Two guesses. Can you get closer than the model?")
+    st.caption("Guess each track's recorded Spotify popularity from 0 to 100. The closer guess wins the round; the lowest total error wins the game.")
     try:
         model = load_model()
     except Exception as error:
         st.error(f"The model could not be loaded: {error}")
         st.stop()
     eligible = tracks.dropna(subset=list(PREDICTION_FEATURES) + ["popularity"])
+
+    def new_game():
+        # Mix the recorded score range without disclosing which band comes next.
+        bands = pd.cut(eligible["popularity"], bins=[-1, 20, 40, 60, 80, 100], labels=False)
+        picks = []
+        for band in range(5):
+            candidates = eligible.loc[bands == band]
+            if not candidates.empty:
+                picks.append(int(candidates.sample(n=1).index[0]))
+        remaining = eligible.drop(index=picks)
+        if len(picks) < 5:
+            picks.extend(remaining.sample(n=5-len(picks)).index.tolist())
+        return {"indices": np.random.default_rng().permutation(picks).tolist(), "round": 0, "results": []}
+
     if "game" not in st.session_state:
-        st.session_state.game = {"indices": eligible.sample(n=5).index.tolist(), "round": 0, "results": []}
+        st.session_state.game = new_game()
     game = st.session_state.game
     if st.button("Start a new game"):
-        st.session_state.game = {"indices": eligible.sample(n=5).index.tolist(), "round": 0, "results": []}
+        st.session_state.game = new_game()
         st.rerun()
     results = game["results"]
+    st.progress(min(game["round"] / 5, 1.0), text=f"{game['round']} of 5 rounds complete")
     a, b, c = st.columns(3)
     a.metric("Round", f"{min(game['round'] + 1, 5)} / 5")
-    b.metric("Your total error", f"{sum(r['user_error'] for r in results):.1f}")
-    c.metric("Model total error", f"{sum(r['model_error'] for r in results):.1f}")
+    b.metric("Your round wins", sum(r["user_error"] < r["model_error"] for r in results))
+    c.metric("Model round wins", sum(r["model_error"] < r["user_error"] for r in results))
+    st.caption(f"Total error so far: you {sum(r['user_error'] for r in results):.1f} · model {sum(r['model_error'] for r in results):.1f}. Ties don't count as a round win.")
+    st.caption("Tracks are sampled across recorded popularity bands; their order is shuffled.")
     if game["round"] >= 5:
         user_mae = np.mean([r["user_error"] for r in results])
         model_mae = np.mean([r["model_error"] for r in results])
         wins = sum(r["user_error"] < r["model_error"] for r in results)
-        st.subheader("Five rounds complete")
-        st.write(f"Your mean absolute error: **{user_mae:.1f}** · Model: **{model_mae:.1f}** · Rounds you won: **{wins}**")
-        st.write("You had the lower total error." if user_mae < model_mae else "The model had the lower total error." if model_mae < user_mae else "The total errors were tied.")
+        st.subheader("That's a wrap")
+        st.write("You beat the model on total error." if user_mae < model_mae else "The model wins on total error. Ready for a rematch?" if model_mae < user_mae else "A perfect tie on total error.")
+        st.write(f"Your average miss: **{user_mae:.1f} points** · Model: **{model_mae:.1f} points** · Rounds you won: **{wins}**")
+        with st.expander("See your five rounds"):
+            for position, result in enumerate(results):
+                track = tracks.loc[game["indices"][position]]
+                st.write(f"**{position + 1}. {track['name']}** · {artist_name(track['artists'])}  ")
+                st.caption(f"Recorded {result['actual']:.0f} · You {result['guess']:.0f} (missed by {result['user_error']:.1f}) · Model {result['model']:.1f} (missed by {result['model_error']:.1f})")
     else:
         song = tracks.loc[game["indices"][game["round"]]]
         left, right = st.columns([1, 1.1], gap="large")
         with left:
-            st.caption("NOW PLAYING / YOUR TURN")
+            st.caption(f"ROUND {game['round'] + 1}  /  MAKE YOUR GUESS")
             show_artwork(song, 180)
             st.subheader(song["name"])
             st.write(artist_name(song["artists"]))
             if pd.notna(song["year"]): st.caption(f"Released {int(song['year'])}")
             if pd.notna(song.get("id")): st.link_button("Listen on Spotify ↗", f"https://open.spotify.com/track/{song['id']}")
-            with st.form(f"guess_{game['round']}"):
-                guess = st.slider("Your popularity guess", 0, 100, 50)
-                submitted_guess = st.form_submit_button("Reveal score", type="primary")
-            if submitted_guess and len(results) == game["round"]:
-                predicted = float(model.predict(pd.DataFrame([song.loc[list(PREDICTION_FEATURES)].to_dict()], columns=PREDICTION_FEATURES))[0])
-                actual = float(song["popularity"])
-                results.append({"guess": guess, "model": predicted, "actual": actual, "user_error": abs(guess - actual), "model_error": abs(predicted - actual)})
-                st.rerun()
+            if len(results) == game["round"]:
+                with st.form(f"guess_{game['round']}"):
+                    guess = st.slider("Your popularity guess", 0, 100, 50, help="This is a recorded Spotify score, not a measure of musical quality.")
+                    submitted_guess = st.form_submit_button("Lock in my guess", type="primary")
+                if submitted_guess:
+                    predicted = float(model.predict(pd.DataFrame([song.loc[list(PREDICTION_FEATURES)].to_dict()], columns=PREDICTION_FEATURES))[0])
+                    actual = float(song["popularity"])
+                    results.append({"guess": guess, "model": predicted, "actual": actual, "user_error": abs(guess - actual), "model_error": abs(predicted - actual)})
+                    st.rerun()
         with right:
             profile = pd.DataFrame({"Feature": [x.capitalize() for x in PROFILE], "Value": [song[x] for x in PROFILE]})
             chart(px.bar(profile, x="Value", y="Feature", orientation="h", range_x=[0, 1], color_discrete_sequence=[GREEN], title="Audio profile"), 270)
         if len(results) > game["round"]:
             result = results[-1]
+            st.subheader("You got closer" if result["user_error"] < result["model_error"] else "The model got closer" if result["model_error"] < result["user_error"] else "Dead heat")
             your_score, model_score, recorded_score = st.columns(3)
             your_score.metric("Your prediction", f"{result['guess']:.0f}")
             model_score.metric("Model prediction", f"{result['model']:.1f}")
@@ -233,9 +257,10 @@ elif page == "Play":
             comparison = pd.DataFrame({"Estimate": ["Your guess", "Model", "Recorded"], "Popularity": [result["guess"], result["model"], result["actual"]]})
             chart(px.bar(comparison, x="Popularity", y="Estimate", orientation="h", range_x=[0, 100], color="Estimate", color_discrete_sequence=["#A1A9A2", GREEN, "#E7ECE8"], title="The reveal"), 250)
             st.write(f"Your error: **{result['user_error']:.1f}** points · Model error: **{result['model_error']:.1f}** points.")
-            if st.button("Next round", type="primary"):
+            if st.button("See final results" if game["round"] == 4 else "Next track", type="primary"):
                 game["round"] += 1
                 st.rerun()
+    st.caption("This is an illustrative game, not an independent model evaluation: we cannot verify whether these tracks were in its training or test set.")
 
 elif page in ("Prediction Studio", "Research", "Methodology"):
     from spotify_audio_lab.presentation import studio, research, methodology
