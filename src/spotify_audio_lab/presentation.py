@@ -293,7 +293,7 @@ def research(tracks, load_tracks, load_model, scale_catalog, chart, artist_name,
         st.header("06 / What can the model not explain?")
         st.write("Artist recognition, promotion, playlist placement, release timing and audience behavior may matter but are not modeled. Popularity changes over time, and the catalog is not a random sample of all music.")
         st.write("A useful next question: how well does the model predict later releases or tracks by entirely unseen artists? The existing artist-list split does not prevent individual collaborators crossing the split.")
-    st.markdown("[Read the original notebook](https://github.com/srinjayisaha/spotify-popularity-analysis/blob/main/spotify_analysis.ipynb) · Repository access may be private.")
+    st.markdown("[Read the original notebook](https://github.com/srinjayisaha/spotify-popularity-analysis/blob/main/spotify_analysis.ipynb)")
 
 
 def methodology(tracks, load_tracks, load_model, scale_catalog, chart, artist_name, root):
@@ -407,4 +407,4 @@ def methodology(tracks, load_tracks, load_model, scale_catalog, chart, artist_na
         st.header("What the what-if experiment means")
         st.write("The studio varies one input for one profile while fixing all others: an individual conditional response. A partial dependence plot would instead average responses across many profiles; it is not implemented here.")
         st.write("Global impurity-based forest importance summarizes split use across the model; it does not attribute an individual prediction. Neither feature importance nor a what-if curve establishes causation, and fixed combinations can be rare in real music.")
-    st.markdown("[Original notebook](https://github.com/srinjayisaha/spotify-popularity-analysis/blob/main/spotify_analysis.ipynb) · Repository access may be private.")
+    st.markdown("[Original notebook](https://github.com/srinjayisaha/spotify-popularity-analysis/blob/main/spotify_analysis.ipynb)")
