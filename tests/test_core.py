@@ -3,6 +3,7 @@ import pandas as pd
 import pytest
 
 from spotify_audio_lab.core import diversity_score, manual_pca, prepare_tracks, recommend_tracks, standardize_features
+from spotify_audio_lab.presentation import feature_visual
 
 
 def tracks() -> pd.DataFrame:
@@ -15,6 +16,12 @@ def tracks() -> pd.DataFrame:
         "tempo": [120, 118, 70, 120], "loudness": [-5, -6, -20, -5],
         "speechiness": [.1, .1, .2, .1], "instrumentalness": [0, 0, .8, 0], "liveness": [.2, .2, .1, .2],
     })
+
+
+def test_illustrative_meters_follow_values() -> None:
+    assert feature_visual("danceability", 0.1) != feature_visual("danceability", 0.9)
+    assert feature_visual("valence", 0.1) != feature_visual("valence", 0.9)
+    assert "not a measured audio signal" in feature_visual("energy", 0.5)
 
 
 def test_prepare_tracks_removes_duplicate_and_derives_duration() -> None:

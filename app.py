@@ -31,6 +31,7 @@ div[data-testid="stMetricValue"] {font-family: 'Inter', 'Segoe UI', sans-serif; 
 [data-testid="stSidebar"] {background: #181818;}
 [data-testid="stSidebar"] button {justify-content: flex-start; min-height: 2.35rem;}
 [data-testid="stSidebar"] button p {text-align: left; width: 100%;}
+[class*="st-key-feature_card_"] {background: #1e1f1e; border-radius: 12px;}
 </style>""", unsafe_allow_html=True)
 
 GREEN = "#1ED760"

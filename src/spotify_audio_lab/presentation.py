@@ -33,6 +33,26 @@ ENDPOINTS = {
 }
 
 
+def feature_visual(feature: str, fraction: float) -> str:
+    """Return a decorative meter, never an audio waveform or model explanation."""
+    fraction = float(np.clip(fraction, 0, 1))
+    if feature == "valence":
+        selected = int(round(fraction * 20))
+        shapes = "".join(
+            f'<circle cx="{12 + i * 19}" cy="30" r="{7 if i == selected else 4}" fill="{"#1ED760" if i <= selected else "#444944"}" />'
+            for i in range(21)
+        )
+    else:
+        bars = []
+        for i in range(60):
+            envelope = .25 + .75 * abs(np.sin(i * .37 + .4) * np.cos(i * .13 + 1.1))
+            height = 7 + (14 + 36 * fraction) * envelope
+            color = "#1ED760" if i / 59 <= fraction else "#315f3e"
+            bars.append(f'<rect x="{i * 6.7:.1f}" y="{30-height/2:.1f}" width="4" height="{height:.1f}" rx="2" fill="{color}" />')
+        shapes = "".join(bars)
+    return f'<svg viewBox="0 0 400 60" width="100%" height="60" role="img" aria-label="Illustrative visual meter, not a measured audio signal">{shapes}</svg>'
+
+
 def studio(tracks, load_tracks, load_model, scale_catalog, chart, artist_name, root):
     st.title("Prediction Studio")
     st.caption("01 CREATE  →  02 PREDICT  →  03 EXPERIMENT")
@@ -52,7 +72,9 @@ def studio(tracks, load_tracks, load_model, scale_catalog, chart, artist_name, r
         st.caption(f"Starting values from {source['name']} — {artist_name(source['artists'])}. Values outside the controls are clipped.")
     else:
         st.caption("Start with medians from the random analysis sample and adjust them to make your own profile.")
-    st.subheader("01 / Create your audio profile")
+    st.subheader("01 / Find your sound")
+    st.write("Explore the characteristics that define a track's audio profile.")
+    st.caption("Visual meters are illustrative, not measured waveforms or model outputs.")
     with st.container():
         values = {}
         def control(feature):
@@ -60,12 +82,20 @@ def studio(tracks, load_tracks, load_model, scale_catalog, chart, artist_name, r
             lo, hi = BOUNDS.get(feature, (0., 1.))
             default = float(np.clip(raw, lo, hi))
             label = {"tempo": "Tempo (BPM)", "loudness": "Loudness (dB)", "duration_min": "Duration (minutes)"}.get(feature, feature.capitalize())
-            st.markdown(f"**{label}**")
-            st.caption(HELP[feature])
-            values[feature] = st.slider(label, lo, hi, default, .01 if feature not in BOUNDS else (.1 if feature == "duration_min" else .5), key=f"{preset}_{feature}", label_visibility="collapsed")
-            st.progress(float((values[feature] - lo) / (hi - lo)))
-            low, high = ENDPOINTS[feature]
-            st.caption(f"{low}  ·  {lo:g} — {hi:g}  ·  {high}")
+            key = f"{preset}_{feature}"
+            current = float(st.session_state.get(key, default))
+            with st.container(border=True, key=f"feature_card_{feature}"):
+                title, number = st.columns([4, 1], vertical_alignment="center")
+                title.markdown(f"**{label}**")
+                number.markdown(f":green[{current:.2f}]")
+                st.caption(HELP[feature])
+                st.image(feature_visual(feature, (current - lo) / (hi - lo)), width="stretch")
+                values[feature] = st.slider(label, lo, hi, default, .01 if feature not in BOUNDS else (.1 if feature == "duration_min" else .5), key=key, label_visibility="collapsed")
+                low, high = ENDPOINTS[feature]
+                a, b = st.columns(2)
+                a.caption(low)
+                b.markdown(f'<p style="text-align:right; color:#A7ADA8; font-size:0.8rem;">{high}</p>', unsafe_allow_html=True)
+                st.caption(f"Range: {lo:g}–{hi:g}" + (" BPM" if feature == "tempo" else " dB" if feature == "loudness" else " min" if feature == "duration_min" else ""))
         left, right = st.columns(2, gap="large")
         with left:
             st.markdown("**Rhythm**")
