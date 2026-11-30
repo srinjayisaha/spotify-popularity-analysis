@@ -56,6 +56,9 @@ def test_research_and_methodology_render() -> None:
         if page == "Research":
             assert next(metric.value for metric in app.metric if metric.label == "Median popularity score") == "27 / 100"
             assert next(metric.value for metric in app.metric if metric.label == "Tracks with a score of zero") == "7.7%"
+            next(slider for slider in app.slider if slider.label == "Minimum recorded popularity").set_value(100).run(timeout=30)
+            assert not app.exception
+            assert any("aren't two complete decades" in item.value for item in app.markdown)
         else:
             next(slider for slider in app.slider if slider.label == "Angle between two illustrative vectors").set_value(90).run(timeout=30)
             assert next(metric.value for metric in app.metric if metric.label == "Cosine similarity") == "0.000"

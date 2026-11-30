@@ -216,8 +216,10 @@ def research(tracks, load_tracks, load_model, scale_catalog, chart, artist_name,
         st.caption("Preparation removes duplicate title–artist pairs and records missing key audio values; date parsing can leave years missing. A historical catalog is not a representative sample of all music or current listening.")
     if True:
         st.header("02 / How has music changed over time?")
-        feature = st.selectbox("Audio characteristic", ["danceability", "energy", "acousticness", "valence"], format_func=str.capitalize)
-        threshold = st.slider("Popular-track threshold", 0, 100, 70)
+        st.write("Compare the average sound of all sampled tracks with the subset that meets a popularity threshold.")
+        feature = st.segmented_control("Explore an audio characteristic", ["danceability", "energy", "acousticness", "valence"], default="danceability", required=True, format_func=str.capitalize)
+        with st.expander("Adjust the popularity threshold"):
+            threshold = st.slider("Minimum recorded popularity", 0, 100, 70)
         dated = data[data.year.notna()].copy(); dated["Decade"] = (dated.year // 10 * 10).astype(int)
         groups = []
         for label, subset in [("All tracks", dated), (f"Popularity ≥ {threshold}", dated[dated.popularity >= threshold])]:
@@ -226,8 +228,37 @@ def research(tracks, load_tracks, load_model, scale_catalog, chart, artist_name,
                 frame = frame.reindex(range(int(dated.Decade.min()), int(dated.Decade.max()) + 10, 10)).rename_axis("Decade").reset_index()
             frame["Group"] = label; groups.append(frame)
         trend = pd.concat(groups)
-        chart(px.line(trend, x="Decade", y="Mean", color="Group", markers=True, hover_data=["Tracks"], color_discrete_sequence=[BLUE, AMBER], title=f"Mean {feature} by release decade"))
-        st.caption("Hover for counts. The popular subset is included in all tracks. Small groups and changing catalog composition can make apparent trends unstable; this is not a complete history of music.")
+        popular_label = f"Popularity ≥ {threshold}"
+        trend.loc[(trend.Group == popular_label) & (trend.Tracks < 30), "Mean"] = np.nan
+        fig = px.line(trend, x="Decade", y="Mean", color="Group", markers=True, hover_data={"Tracks": ":,.0f", "Mean": ":.3f"}, color_discrete_sequence=[BLUE, AMBER], labels={"Mean": f"Average {feature} (0–1)", "Decade": "Release decade", "Group": "Sample"}, title=f"How {feature} varies by decade")
+        fig.update_yaxes(range=[0, 1], dtick=.25)
+        fig.update_xaxes(dtick=20)
+        chart(fig, 340)
+        popular = trend[(trend.Group == popular_label) & trend.Mean.notna() & (trend.Decade + 9 <= dated.year.max())].sort_values("Decade")
+        with st.container(border=True):
+            st.caption("KEY TAKEAWAY  /  THE SELECTED SAMPLE")
+            if len(popular) >= 2:
+                previous, latest = popular.iloc[-2], popular.iloc[-1]
+                diff = float(latest.Mean - previous.Mean)
+                direction = "higher" if diff > 0.005 else "lower" if diff < -0.005 else "almost unchanged"
+                st.write(f"Among tracks scoring **{threshold} or above**, average {feature} was **{latest.Mean:.2f}** in the {int(latest.Decade)}s, {direction} than **{previous.Mean:.2f}** in the {int(previous.Decade)}s. Those groups contain **{int(latest.Tracks):,}** and **{int(previous.Tracks):,}** sampled tracks, respectively.")
+                st.caption("This compares the two most recent complete decades with at least 30 tracks in the selected subset; it is descriptive, not a causal trend.")
+            elif len(popular) == 1:
+                latest = popular.iloc[-1]
+                all_same_decade = trend[(trend.Group == "All tracks") & (trend.Decade == latest.Decade)].iloc[0]
+                diff = float(latest.Mean - all_same_decade.Mean)
+                direction = "higher" if diff > 0.005 else "lower" if diff < -0.005 else "close to"
+                st.write(f"In the {int(latest.Decade)}s, the **{int(latest.Tracks):,}** tracks scoring {threshold} or above averaged **{latest.Mean:.2f}** for {feature}, {direction} the **{all_same_decade.Mean:.2f}** average across all **{int(all_same_decade.Tracks):,}** sampled tracks from that decade.")
+                st.caption("This is the only complete decade with at least 30 matching tracks; the two groups overlap.")
+            else:
+                st.write("There aren't two complete decades with at least 30 matching tracks to make a useful recent-decade comparison. Try lowering the threshold.")
+            st.caption("The popular subset is included in the all-tracks line. Catalog coverage and popularity change over time, so this sample does not represent the full history of music.")
+        with st.expander("See how many tracks support each decade"):
+            count_data = trend.loc[trend.Group == popular_label, ["Decade", "Tracks"]].fillna({"Tracks": 0})
+            bars = px.bar(count_data, x="Decade", y="Tracks", color_discrete_sequence=[AMBER], labels={"Decade": "Release decade", "Tracks": "Sampled tracks"}, title=f"Tracks with recorded popularity ≥ {threshold}")
+            bars.add_hline(y=30, line_dash="dash", line_color="#A7ADA8", annotation_text="30-track display threshold")
+            chart(bars, 260)
+            st.caption("Decades below 30 tracks are omitted from the popular-track line; missing decades are not connected. The latest decade may be incomplete.")
     if True:
         st.header("03 / Which characteristics move together?")
         corr = data[list(RECOMMENDATION_FEATURES)].corr()
