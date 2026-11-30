@@ -97,7 +97,7 @@ if "page" not in st.session_state:
     st.session_state.page = "Discover"
 with st.sidebar:
     st.markdown("### Spotify Popularity Lab")
-    st.caption("Music, data, and a little curiosity.")
+    st.caption("Where music meets data.")
     st.caption("EXPLORE")
     destinations = [
         ("Discover", "Find a song and explore its sound"),
